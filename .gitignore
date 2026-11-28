@@ -1,0 +1,49 @@
+# ==============================================================================
+# MARKETMIND AI - Git Ignore Rules
+# Protects local secrets (.env), databases, caches, and runtime artifacts.
+# ==============================================================================
+
+# Secrets & Environment Variables (NEVER commit real API keys)
+.env
+.env.*
+!.env.example
+
+# Python Bytecode & Build Artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Virtual Environments
+venv/
+.venv/
+env/
+ENV/
+
+# Testing & Coverage Caches
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Local Databases & Runtime Storage
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+data/
+
+# Logs & OS / Editor Files
+*.log
+logs/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

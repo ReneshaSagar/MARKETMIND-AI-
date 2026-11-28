@@ -1,0 +1,11 @@
+[project]
+name = "marketmind-ai"
+version = "2.0.0"
+description = "MARKETMIND AI - Evidence-to-Decision Market Intelligence & Trading Decision Engine"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["src"]
+testpaths = ["tests"]

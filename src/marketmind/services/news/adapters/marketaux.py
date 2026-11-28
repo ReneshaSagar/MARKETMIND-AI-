@@ -1,0 +1,87 @@
+"""
+Marketaux Financial News Adapter
+Official Documentation: https://www.marketaux.com/documentation
+"""
+
+from datetime import datetime, timezone
+from typing import Optional, List
+import httpx
+from marketmind.core.config import settings
+from marketmind.core.exceptions import ProviderMissingCredentialsException, ProviderException
+from marketmind.services.news.base import NewsProvider, NewsArticleDTO
+
+
+class MarketauxNewsProvider(NewsProvider):
+    """Marketaux Global & Indian Stock Market News API."""
+
+    BASE_URL = "https://api.marketaux.com/v1"
+
+    def __init__(self, api_key: Optional[str] = None):
+        self.api_key = api_key or settings.MARKETAUX_API_KEY
+
+    @property
+    def provider_name(self) -> str:
+        return "MARKETAUX"
+
+    async def is_configured(self) -> bool:
+        return bool(self.api_key)
+
+    async def fetch_latest_news(self, category: Optional[str] = None, limit: int = 20) -> List[NewsArticleDTO]:
+        if not await self.is_configured():
+            raise ProviderMissingCredentialsException("Marketaux", ["MARKETAUX_API_KEY"])
+
+        url = f"{self.BASE_URL}/news/all"
+        params = {"api_token": self.api_key, "countries": "in,us", "limit": min(limit, 50)}
+
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            try:
+                response = await client.get(url, params=params)
+                if response.status_code != 200:
+                    raise ProviderException("Marketaux", f"HTTP {response.status_code}: {response.text}", response.status_code)
+
+                data = response.json().get("data", [])
+                articles: List[NewsArticleDTO] = []
+                for item in data:
+                    articles.append(NewsArticleDTO(
+                        headline=item.get("title", ""),
+                        summary=item.get("description", ""),
+                        publisher=item.get("source", "Marketaux"),
+                        url=item.get("url", ""),
+                        published_at=datetime.fromisoformat(item.get("published_at", datetime.now(timezone.utc).isoformat())),
+                        category=category or "GENERAL",
+                        sentiment_score=float(item.get("entities", [{}])[0].get("sentiment_score", 0.0) if item.get("entities") else 0.0),
+                        source_provider=self.provider_name,
+                    ))
+                return articles
+            except httpx.RequestError as e:
+                raise ProviderException("Marketaux", f"Network error: {str(e)}")
+
+    async def fetch_symbol_news(self, symbol: str, limit: int = 10) -> List[NewsArticleDTO]:
+        if not await self.is_configured():
+            raise ProviderMissingCredentialsException("Marketaux", ["MARKETAUX_API_KEY"])
+
+        url = f"{self.BASE_URL}/news/all"
+        params = {"api_token": self.api_key, "symbols": symbol, "limit": limit}
+
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            try:
+                response = await client.get(url, params=params)
+                if response.status_code != 200:
+                    raise ProviderException("Marketaux", f"HTTP {response.status_code}", response.status_code)
+
+                data = response.json().get("data", [])
+                articles = []
+                for item in data:
+                    articles.append(NewsArticleDTO(
+                        headline=item.get("title", ""),
+                        summary=item.get("description", ""),
+                        publisher=item.get("source", "Marketaux"),
+                        url=item.get("url", ""),
+                        published_at=datetime.fromisoformat(item.get("published_at", datetime.now(timezone.utc).isoformat())),
+                        category="COMPANY",
+                        symbols=[symbol],
+                        source_provider=self.provider_name,
+                    ))
+                return articles
+            except httpx.RequestError as e:
+                raise ProviderException("Marketaux", f"Network error: {str(e)}")

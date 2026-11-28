@@ -1,0 +1,54 @@
+We are making an autonomous market intelligence and decision-making system.
+
+Main Idea: An AI-powered autonomous trading agent that we train/configure using predefined financial knowledge, market patterns, technical indicators, historical data and decision-making strategies.
+The idea is to automate human thinking as much as possible.
+For example:
+1.	Market Monitoring: The agent continuously monitors stock market dashboards, live prices, charts, volumes, news and technical indicators.
+2.	Predefined Knowledge: We give the agent a knowledge base of trading strategies, market patterns, candlestick formations, support/resistance levels, RSI, MACD, moving averages, etc.
+3.	Scenario-Based Decision Making: We define different scenarios and what actions should be considered in each situation.
+o	If a stock reaches a historically strong support level and RSI indicates oversold conditions, the agent investigates whether it could be a buying opportunity.
+o	If a stock is showing a bearish trend, breaking support and experiencing high selling volume, the agent can identify a potential selling opportunity.
+o	If a stock is at its lowest price in a particular period, the agent doesn't blindly buy. It analyses whether the fall is temporary or caused by deteriorating fundamentals.
+o	If a stock reaches a predefined target or a stop-loss threshold, the agent can recommend or execute the appropriate action.
+4.	Agentic Decision-Making: Instead of simply displaying data, the agent analyses the situation, identifies patterns, compares multiple indicators, evaluates risk and independently decides what action is appropriate.
+5.	Automation: Based on predefined permissions, it can generate alerts, prepare orders, execute trades through broker APIs, and maintain a record of every decision.
+The bigger vision: We essentially create an AI agent that thinks like an experienced trader, continuously monitors the market, understands what's happening, decides what should be done and automates repetitive decision-making.
+Instead of a human sitting in front of charts all day, the agent does the monitoring and analysis 24/7, while humans retain control over important financial decisions and risk limits.
+One important technical distinction: We don't necessarily need to train an entirely new AI model. We can build an agentic architecture using existing LLMs, financial data APIs, technical-analysis engines, historical backtesting and a scenario-based knowledge base.
+
+AGENTIC RAG BASED:
+AI Trading Intelligence Brain — a knowledge-driven system that understands financial markets, interprets price movements, identifies opportunities, evaluates risks, develops trading strategies, and recommends actions while keeping a human in control of every consequential decision.
+
+Your agent should learn how to THINK about the market, not blindly memorize rules like "RSI below 30 means BUY."
+It must understand context, conflicting indicators, uncertainty, market regimes, capital preservation, and when NOT to trade.
+What we're building
+ 
+I would build this around the Indian stock market initially (NSE/BSE, SEBI, NIFTY, BANKNIFTY, Indian brokers and regulations), while making the underlying knowledge applicable to global markets too.
+Knowledge domain	Coverage
+Stock market fundamentals	Beginner to advanced
+Indian stock market	NSE, BSE, SEBI
+Fundamental analysis	Financial statements, DCF, valuation
+Technical analysis	40+ concepts and indicators
+Chart patterns	Candlesticks, breakouts, reversals
+Market psychology	Behavioural finance and biases
+Macroeconomics	RBI, inflation, interest rates
+Derivatives	Futures, options, Greeks
+Quantitative finance	Statistics, probability, volatility
+Risk management	Position sizing, drawdowns, exposure
+Trading strategies	Momentum, swing, scalping, mean reversion
+AI and algorithmic trading	ML, backtesting, statistical arbitrage
+Portfolio management	Diversification and allocation
+Agent architecture	Specialist agents and RAG
+Human oversight	Approval gates, audit logs, kill switches
+
+RAG does not directly train the model's weights. It gives the agent access to relevant knowledge whenever it reasons about a question or market situation.
+
+ 
+Three things I particularly want you to implement:
+1.	Never blindly trust indicators. Your agent should understand why RSI, MACD, volume, support/resistance and other signals can contradict each other.
+2.	Give risk management its own independent agent. It should be able to reject a trade even if every other agent recommends buying.
+3.	Keep live market data separate from permanent knowledge. Prices, news, earnings, exchange rules and contract specifications need fresh retrieval.
+One particularly important Indian-market reference: SEBI's September 2024 study found that approximately 93% of individual equity F&O traders lost money over FY22–FY24. This is precisely why your risk engine and human approval layer must be first-class components.
+
+Knowledge modules for Technical Analysis, Quantitative Trading, Options Intelligence, Institutional Market Behaviour, and AI Decision-Making. That will give your agent a much richer retrieval system than relying on one enormous document.
+
