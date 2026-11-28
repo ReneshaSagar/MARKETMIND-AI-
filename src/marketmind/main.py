@@ -5,9 +5,11 @@ FastAPI Application Entrypoint
 
 import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, FileResponse
+from starlette.staticfiles import StaticFiles
 from marketmind.core.config import settings
 from marketmind.core.database import init_db
 from marketmind.core.logging import setup_logging, logger, correlation_id_ctx
@@ -111,9 +113,18 @@ async def general_marketmind_handler(request: Request, exc: MarketMindException)
     )
 
 
-# Root redirect to OpenAPI documentation
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+# Interactive Dashboard UI (Root & /dashboard)
 @app.get("/", include_in_schema=False)
+@app.get("/dashboard", include_in_schema=False)
 async def root():
+    index_path = STATIC_DIR / "index.html"
+    if index_path.exists():
+        return FileResponse(index_path)
     return RedirectResponse(url="/docs")
 
 

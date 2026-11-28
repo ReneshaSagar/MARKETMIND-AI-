@@ -114,9 +114,10 @@ class GeminiLLMProvider(LLMProvider):
 class OpenAILLMProvider(LLMProvider):
     """OpenAI LLM Provider."""
 
-    def __init__(self, api_key: Optional[str] = None, model: str = "gpt-4o"):
+    def __init__(self, api_key: Optional[str] = None, model: str = "gpt-4o", base_url: Optional[str] = None):
         self.api_key = api_key or settings.LLM_API_KEY
         self.model_name = model
+        self.base_url = base_url
         self.fallback = HeuristicFinancialLLMProvider()
 
     @property
@@ -132,7 +133,7 @@ class OpenAILLMProvider(LLMProvider):
 
         try:
             from openai import AsyncOpenAI
-            client = AsyncOpenAI(api_key=self.api_key)
+            client = AsyncOpenAI(api_key=self.api_key, base_url=self.base_url)
             messages = []
             if system_prompt:
                 messages.append({"role": "system", "content": system_prompt})
@@ -155,10 +156,71 @@ class OpenAILLMProvider(LLMProvider):
             return await self.fallback.generate(prompt, system_prompt)
 
 
+class RequestyLLMProvider(LLMProvider):
+    """
+    Requesty Unified AI Router Provider.
+    Routes queries to top-tier LLMs (e.g. openai/gpt-4o-mini, openai/gpt-4o, deepseek/deepseek-chat)
+    via OpenAI-compatible endpoint with instant routing and multi-model resilience.
+    """
+
+    def __init__(
+        self,
+        api_key: Optional[str] = None,
+        model: Optional[str] = None,
+        base_url: Optional[str] = None,
+    ):
+        self.api_key = api_key or settings.LLM_API_KEY
+        self.model_name = model or settings.LLM_MODEL or "openai/gpt-4o-mini"
+        self.base_url = base_url or getattr(settings, "LLM_BASE_URL", "https://router.requesty.ai/v1") or "https://router.requesty.ai/v1"
+        self.fallback = HeuristicFinancialLLMProvider()
+
+    @property
+    def provider_name(self) -> str:
+        return f"REQUESTY ({self.model_name})"
+
+    async def is_configured(self) -> bool:
+        return bool(self.api_key)
+
+    async def generate(self, prompt: str, system_prompt: Optional[str] = None) -> LLMResponseDTO:
+        if not await self.is_configured():
+            return await self.fallback.generate(prompt, system_prompt)
+
+        try:
+            from openai import AsyncOpenAI
+            client = AsyncOpenAI(api_key=self.api_key, base_url=self.base_url)
+            messages = []
+            if system_prompt:
+                messages.append({"role": "system", "content": system_prompt})
+            messages.append({"role": "user", "content": prompt})
+
+            resp = await client.chat.completions.create(
+                model=self.model_name,
+                messages=messages,
+                temperature=settings.LLM_TEMPERATURE,
+            )
+            content = resp.choices[0].message.content or ""
+            return LLMResponseDTO(
+                content=content,
+                provider="REQUESTY",
+                model_name=self.model_name,
+                tokens_used=resp.usage.total_tokens if resp.usage else 0,
+            )
+        except Exception as e:
+            logger.warning(f"Requesty API call failed: {e}. Utilizing heuristic reasoning fallback.")
+            return await self.fallback.generate(prompt, system_prompt)
+
+
 def get_llm_provider() -> LLMProvider:
-    prov = settings.LLM_PROVIDER.value.lower()
-    if prov == "gemini" and settings.LLM_API_KEY:
+    prov = (
+        settings.LLM_PROVIDER.value.lower()
+        if hasattr(settings.LLM_PROVIDER, "value")
+        else str(settings.LLM_PROVIDER).lower()
+    )
+    api_key = settings.LLM_API_KEY or ""
+    if prov == "requesty" or api_key.startswith("rqsty-"):
+        return RequestyLLMProvider()
+    elif prov == "gemini" and api_key:
         return GeminiLLMProvider()
-    elif prov == "openai" and settings.LLM_API_KEY:
+    elif prov == "openai" and api_key:
         return OpenAILLMProvider()
     return HeuristicFinancialLLMProvider()

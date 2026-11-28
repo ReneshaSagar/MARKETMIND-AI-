@@ -42,6 +42,7 @@ class NewsProviderType(str, Enum):
 class LLMProviderType(str, Enum):
     GEMINI = "gemini"
     OPENAI = "openai"
+    REQUESTY = "requesty"
     ANTHROPIC = "anthropic"
     HEURISTIC_RULE = "heuristic_rule"
 
@@ -115,7 +116,8 @@ class Settings(BaseSettings):
     # LLM Settings
     LLM_PROVIDER: LLMProviderType = LLMProviderType.GEMINI
     LLM_API_KEY: Optional[str] = None
-    LLM_MODEL: str = "gemini-1.5-pro"
+    LLM_MODEL: str = "openai/gpt-4o-mini"
+    LLM_BASE_URL: Optional[str] = "https://router.requesty.ai/v1"
     LLM_TEMPERATURE: float = 0.1
     LLM_MAX_TOKENS: int = 4096
 
