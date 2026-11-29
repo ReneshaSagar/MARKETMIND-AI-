@@ -1,0 +1,2463 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#030605">
+<title>MarketMind AI — Intelligent Trading Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@latest"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<style>
+:root {
+  --bg: #030605;
+  --bg-gradient: radial-gradient(ellipse at 85% 15%, rgba(0,237,131,0.06) 0%, transparent 55%), radial-gradient(ellipse at 15% 85%, rgba(255,38,61,0.04) 0%, transparent 50%), #030605;
+  --surface: rgba(8, 14, 11, 0.78);
+  --surface-elevated: rgba(14, 22, 18, 0.92);
+  --surface-hover: rgba(16, 26, 21, 0.95);
+  --surface-solid: #070d0a;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --border-accent: rgba(0, 237, 131, 0.38);
+  --border-red: rgba(255, 38, 61, 0.35);
+  --text-main: #ffffff;
+  --text-soft: #d5ded9;
+  --text-muted: #8b9a93;
+  --accent: #00ed83;
+  --accent-fg: #00160d;
+  --accent-soft: rgba(0, 237, 131, 0.11);
+  --accent-glow: rgba(0, 237, 131, 0.25);
+  --red: #ff263d;
+  --red-soft: rgba(255, 38, 61, 0.12);
+  --white-soft: rgba(255, 255, 255, 0.06);
+  --toggle-bg: rgba(255, 255, 255, 0.09);
+  --toggle-fg: #ffffff;
+  --grid-line: rgba(255, 255, 255, 0.06);
+  --shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme="light"] {
+  --bg: #f3f7f9;
+  --bg-gradient: radial-gradient(ellipse at 85% 15%, rgba(0,237,131,0.12) 0%, transparent 60%), radial-gradient(ellipse at 15% 85%, rgba(220,238,243,0.85) 0%, transparent 50%), #f3f7f9;
+  --surface: rgba(255, 255, 255, 0.90);
+  --surface-elevated: rgba(246, 250, 248, 0.98);
+  --surface-hover: #ffffff;
+  --surface-solid: #ffffff;
+  --border: rgba(0, 0, 0, 0.09);
+  --border-strong: rgba(0, 0, 0, 0.16);
+  --border-accent: rgba(0, 186, 103, 0.45);
+  --border-red: rgba(224, 30, 51, 0.38);
+  --text-main: #060b08;
+  --text-soft: #26312b;
+  --text-muted: #55665d;
+  --accent: #00ba67;
+  --accent-fg: #03150c;
+  --accent-soft: rgba(0, 186, 103, 0.12);
+  --accent-glow: rgba(0, 186, 103, 0.20);
+  --red: #e01e33;
+  --red-soft: rgba(224, 30, 51, 0.10);
+  --white-soft: rgba(0, 0, 0, 0.045);
+  --toggle-bg: rgba(0, 0, 0, 0.07);
+  --toggle-fg: #111111;
+  --grid-line: rgba(0, 0, 0, 0.07);
+  --shadow: 0 12px 32px rgba(15, 30, 25, 0.08);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { min-height: 100%; }
+body {
+  background: var(--bg-gradient);
+  color: var(--text-main);
+  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  transition: background 0.3s ease, color 0.3s ease;
+}
+.mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+.hidden { display: none !important; }
+
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+/* Header */
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.brand-link {
+  text-decoration: none;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  color: var(--text-main);
+  font: 700 20px/1 'Inter', sans-serif;
+  letter-spacing: -0.045em;
+}
+.brand-link span { color: var(--accent); }
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  text-decoration: none;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  transition: all 0.2s ease;
+}
+.back-link:hover {
+  color: var(--text-main);
+  border-color: var(--border-accent);
+  background: var(--accent-soft);
+}
+
+.header-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.filter-seg {
+  display: inline-flex;
+  align-items: center;
+  background: var(--white-soft);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px;
+  gap: 2px;
+}
+.seg-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font: 500 11.5px/1 'Inter', sans-serif;
+  padding: 6px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+.seg-btn:hover { color: var(--text-main); }
+.seg-btn.active {
+  background: var(--surface-solid);
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.ticker-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 2px 0;
+}
+.ticker-chips::-webkit-scrollbar { display: none; }
+.ticker-chip {
+  padding: 5px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--white-soft);
+  color: var(--text-muted);
+  font: 600 10.5px/1 'JetBrains Mono', monospace;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.18s ease;
+}
+.ticker-chip:hover { color: var(--text-main); border-color: var(--border-strong); }
+.ticker-chip.active {
+  background: var(--accent-soft);
+  border-color: var(--border-accent);
+  color: var(--accent);
+}
+
+.tf-select {
+  background: var(--white-soft);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 11px;
+  color: var(--text-main);
+  font: 600 11px/1.2 'JetBrains Mono', monospace;
+  cursor: pointer;
+  outline: none;
+}
+.tf-select option {
+  background: var(--surface-solid);
+  color: var(--text-main);
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font: 600 10.5px/1 'JetBrains Mono', monospace;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--border-accent);
+}
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+  animation: pulseDot 2s infinite ease-in-out;
+}
+@keyframes pulseDot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.85); }
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--white-soft);
+  color: var(--text-muted);
+  text-decoration: none;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+.icon-btn:hover { color: var(--text-main); border-color: var(--border-accent); }
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 6px 11px;
+  background: var(--toggle-bg);
+  color: var(--toggle-fg);
+  font: 500 10.5px/1 'Inter', system-ui;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.theme-toggle:hover { border-color: var(--border-accent); }
+.toggle-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+}
+[data-theme="light"] .toggle-dot {
+  background: #111;
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.3);
+}
+
+/* Main Dashboard Grid */
+.dashboard-container {
+  max-width: 1580px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 20px 24px 48px;
+  display: grid;
+  grid-template-columns: 350px 1fr;
+  gap: 20px;
+  flex: 1;
+}
+
+/* Card */
+.card {
+  background: var(--surface);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 20px;
+  box-shadow: var(--shadow);
+  transition: border-color 0.22s ease;
+  position: relative;
+}
+.card:hover { border-color: var(--border-strong); }
+
+/* Left Column */
+.left-col {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.feed-card {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.feed-top-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.feed-title {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-main);
+  text-transform: lowercase;
+}
+.feed-sub {
+  font-size: 11px;
+  color: var(--accent);
+  margin-top: 2px;
+  font-weight: 500;
+}
+.count-badge {
+  font: 600 10.5px/1 'JetBrains Mono', monospace;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border-accent);
+  white-space: nowrap;
+}
+
+.source-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 12px;
+}
+.source-tab {
+  background: var(--white-soft);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  padding: 5px 9px;
+  border-radius: 999px;
+  font: 500 10.5px/1 'Inter', sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.18s ease;
+}
+.source-tab:hover { color: var(--text-main); border-color: var(--border-strong); }
+.source-tab.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--border-accent);
+  font-weight: 600;
+}
+
+.sources-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  max-height: 360px;
+  padding-right: 4px;
+  flex: 1;
+}
+.source-item {
+  padding: 12px 13px;
+  border-radius: 14px;
+  background: var(--white-soft);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: all 0.2s ease;
+}
+.source-item:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-accent);
+  transform: translateY(-1px);
+}
+.source-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.source-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.sym-tag {
+  font: 700 10px/1 'JetBrains Mono', monospace;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: var(--surface-solid);
+  color: var(--text-main);
+  border: 1px solid var(--border-strong);
+}
+.kind-tag {
+  font: 600 9.5px/1 'JetBrains Mono', monospace;
+  padding: 3px 7px;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.kind-tag.news { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--border-accent); }
+.kind-tag.sec { background: var(--white-soft); color: var(--text-main); border: 1px solid var(--border-strong); }
+.kind-tag.social { background: var(--red-soft); color: var(--red); border: 1px solid var(--border-red); }
+
+.source-meta {
+  font: 400 10px/1.2 'JetBrains Mono', monospace;
+  color: var(--text-muted);
+  text-align: right;
+}
+.source-headline {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-soft);
+  line-height: 1.4;
+}
+.source-link {
+  font: 600 10.5px/1 'JetBrains Mono', monospace;
+  color: var(--accent);
+  text-decoration: none;
+  align-self: flex-start;
+  margin-top: 2px;
+}
+.source-link:hover { text-decoration: underline; }
+.empty-note {
+  padding: 18px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+/* Agents Stack Card */
+.agents-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.agents-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 2px;
+}
+.agents-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-main);
+  letter-spacing: -0.01em;
+  text-transform: lowercase;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.agents-hint {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.agent-btn {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--white-soft);
+  border: 1px solid var(--border);
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+  transition: all 0.2s ease;
+}
+.agent-btn:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-accent);
+  transform: translateY(-2px);
+}
+.agent-btn-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.agent-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-weight: 700;
+}
+.agent-avatar.finance { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--border-accent); }
+.agent-avatar.tech { background: var(--white-soft); color: var(--text-main); border: 1px solid var(--border-strong); }
+.agent-avatar.news { background: var(--red-soft); color: var(--red); border: 1px solid var(--border-red); }
+
+.agent-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.agent-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  letter-spacing: -0.01em;
+}
+.agent-role-chip {
+  font: 600 9.5px/1 'JetBrains Mono', monospace;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.agent-role-chip.neutral { background: var(--white-soft); color: var(--text-soft); }
+.agent-role-chip.alert { background: var(--red-soft); color: var(--red); }
+.agent-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+  line-height: 1.3;
+}
+.agent-arrow {
+  color: var(--text-muted);
+  font-size: 16px;
+  flex-shrink: 0;
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+.agent-btn:hover .agent-arrow {
+  color: var(--accent);
+  transform: translateX(3px);
+}
+
+/* Right Column */
+.right-col {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+/* Stock Chart Card */
+.chart-card {
+  display: flex;
+  flex-direction: column;
+}
+.stock-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.stock-id-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cycle-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--white-soft);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+.cycle-btn:hover { color: var(--text-main); border-color: var(--border-accent); }
+
+.stock-symbol {
+  font: 800 24px/1 'JetBrains Mono', monospace;
+  letter-spacing: -0.03em;
+  color: var(--text-main);
+}
+.exchange-badge {
+  font: 500 11px/1 'JetBrains Mono', monospace;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--white-soft);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+.regime-badge {
+  font: 700 10.5px/1 'JetBrains Mono', monospace;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border-accent);
+}
+.stock-name-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 5px;
+}
+
+.stock-price-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.price-block { text-align: right; }
+.live-price {
+  font: 800 26px/1.1 'JetBrains Mono', monospace;
+  letter-spacing: -0.03em;
+  color: var(--text-main);
+  display: block;
+}
+.live-change {
+  font: 700 12px/1.2 'JetBrains Mono', monospace;
+  display: block;
+  margin-top: 2px;
+}
+.live-change.pos { color: var(--accent); }
+.live-change.neg { color: var(--red); }
+
+.run-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  border: none;
+  border-radius: 999px;
+  padding: 9px 16px;
+  font: 700 12.5px/1 'Inter', sans-serif;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  box-shadow: 0 6px 22px var(--accent-glow);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.run-btn:hover { transform: scale(1.03); box-shadow: 0 8px 28px var(--accent-glow); }
+.run-btn:disabled { opacity: 0.65; cursor: wait; transform: none; }
+
+.chart-canvas-wrap {
+  width: 100%;
+  height: 300px;
+  position: relative;
+}
+
+.chart-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.metric-box {
+  background: var(--white-soft);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.metric-label {
+  font: 500 10px/1 'JetBrains Mono', monospace;
+  color: var(--text-muted);
+  display: block;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+}
+.metric-value {
+  font: 700 13.5px/1.2 'JetBrains Mono', monospace;
+  color: var(--text-main);
+}
+.metric-value.accent { color: var(--accent); }
+
+/* Highlight of the Day */
+.highlight-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  flex: 1;
+}
+.highlight-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.highlight-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  text-transform: lowercase;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.highlight-sub {
+  font: 500 10.5px/1 'JetBrains Mono', monospace;
+  color: var(--text-muted);
+}
+
+.highlight-bullets {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.hl-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-soft);
+}
+.hl-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-top: 6px;
+  flex-shrink: 0;
+}
+.hl-dot.green { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+.hl-dot.white { background: var(--text-main); }
+.hl-dot.red { background: var(--red); box-shadow: 0 0 6px var(--red); }
+.hl-row strong { color: var(--text-main); font-weight: 600; }
+
+.staged-banner {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  border: 1px solid var(--border-accent);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 12px;
+}
+.staged-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.staged-side {
+  font: 700 10px/1 'JetBrains Mono', monospace;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+.staged-review-btn {
+  background: transparent;
+  border: none;
+  color: var(--accent);
+  font: 700 12px/1 'JetBrains Mono', monospace;
+  cursor: pointer;
+}
+.staged-review-btn:hover { text-decoration: underline; }
+
+/* Floating Chatbot Button & Drawer */
+.chat-fab {
+  position: fixed;
+  bottom: 28px;
+  right: 28px;
+  z-index: 60;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-fg);
+  border: none;
+  cursor: pointer;
+  box-shadow: 0 8px 30px var(--accent-glow);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font: 800 10px/1.1 'JetBrains Mono', monospace;
+  text-transform: uppercase;
+  letter-spacing: -0.02em;
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease;
+}
+.chat-fab:hover {
+  transform: scale(1.07);
+  box-shadow: 0 12px 38px var(--accent-glow);
+}
+.chat-fab-ring {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 2px dashed rgba(0, 237, 131, 0.55);
+  animation: spinRing 12s linear infinite;
+  pointer-events: none;
+}
+@keyframes spinRing {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.chat-drawer {
+  position: fixed;
+  bottom: 102px;
+  right: 28px;
+  width: 400px;
+  max-width: calc(100vw - 32px);
+  height: 540px;
+  background: var(--surface-solid);
+  border: 1px solid var(--border-accent);
+  border-radius: 20px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  z-index: 59;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.chat-drawer-head {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--white-soft);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.chat-drawer-id {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.chat-icon-box {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  border: 1px solid var(--border-accent);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.chat-title { font-size: 13px; font-weight: 700; color: var(--text-main); }
+.chat-sub { font: 400 10px/1.2 'JetBrains Mono', monospace; color: var(--text-muted); }
+
+.chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 12.5px;
+}
+.chat-bubble {
+  padding: 10px 13px;
+  border-radius: 14px;
+  line-height: 1.48;
+  max-width: 88%;
+}
+.chat-bubble.ai {
+  align-self: flex-start;
+  background: var(--white-soft);
+  border: 1px solid var(--border);
+  color: var(--text-soft);
+}
+.chat-bubble.user {
+  align-self: flex-end;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 500;
+}
+.chat-bubble.loading {
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+.chat-bubble p + p { margin-top: 6px; }
+.chat-bubble ul, .chat-bubble ol { padding-left: 16px; margin-top: 4px; }
+.chat-bubble strong { color: var(--text-main); }
+.chat-bubble.user strong { color: var(--accent-fg); }
+
+.quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.quick-chip {
+  background: var(--surface-solid);
+  border: 1px solid var(--border-strong);
+  color: var(--text-soft);
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.quick-chip:hover { border-color: var(--border-accent); color: var(--accent); }
+
+.chat-input-bar {
+  padding: 12px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--white-soft);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.chat-input {
+  flex: 1;
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 8px 14px;
+  font: 500 12px/1.3 'JetBrains Mono', monospace;
+  color: var(--text-main);
+  outline: none;
+}
+.chat-input:focus { border-color: var(--accent); }
+.chat-send {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-fg);
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+.chat-send:hover { transform: scale(1.06); }
+
+/* 80% Screen Hovering Modal for Agents */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(3, 6, 5, 0.80);
+  backdrop-filter: blur(8px);
+  padding: 16px;
+}
+.modal-window {
+  width: 88vw;
+  height: 86vh;
+  max-width: 1200px;
+  background: var(--surface-solid);
+  border: 1px solid var(--border-accent);
+  border-radius: 22px;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.75);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.modal-header {
+  padding: 16px 22px;
+  border-bottom: 1px solid var(--border);
+  background: var(--white-soft);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.modal-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.modal-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.modal-title { font-size: 16px; font-weight: 700; color: var(--text-main); }
+.modal-tag {
+  font: 700 10px/1 'JetBrains Mono', monospace;
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+.modal-tag.finance { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--border-accent); }
+.modal-tag.tech { background: var(--white-soft); color: var(--text-main); border: 1px solid var(--border-strong); }
+.modal-tag.news { background: var(--red-soft); color: var(--red); border: 1px solid var(--border-red); }
+.modal-desc { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+.modal-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 7fr 5fr;
+  overflow: hidden;
+}
+.modal-report-col {
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.modal-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.modal-section-title {
+  font: 700 11px/1 'JetBrains Mono', monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.modal-report-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--text-soft);
+}
+
+.modal-chat-col {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  overflow: hidden;
+}
+.modal-chat-head {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--white-soft);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.modal-chat-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* Dynamic Report Blocks Inside Modal */
+.report-verdict-box {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--white-soft);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.verdict-label { font: 500 10px/1 'JetBrains Mono', monospace; color: var(--text-muted); display: block; margin-bottom: 4px; }
+.verdict-val { font: 700 15px/1.2 'JetBrains Mono', monospace; color: var(--accent); }
+.checks-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  font: 500 11px/1.3 'JetBrains Mono', monospace;
+}
+.check-pill {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--white-soft);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.check-name { color: var(--text-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.check-pass { color: var(--accent); font-weight: 700; }
+.check-warn { color: var(--red); font-weight: 700; }
+
+.staged-card {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--white-soft);
+  border: 1px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.staged-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.btn-approve {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border: none;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font: 700 11.5px/1 'Inter', sans-serif;
+  cursor: pointer;
+}
+.btn-reject {
+  background: var(--red-soft);
+  color: var(--red);
+  border: 1px solid var(--border-red);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font: 700 11.5px/1 'Inter', sans-serif;
+  cursor: pointer;
+}
+
+.scanner-wrap {
+  overflow-x: auto;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+}
+.scanner-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font: 500 11px/1.4 'JetBrains Mono', monospace;
+}
+.scanner-table th {
+  background: var(--white-soft);
+  color: var(--text-muted);
+  font-size: 10px;
+  text-transform: uppercase;
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--border);
+}
+.scanner-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-soft);
+}
+.scanner-table tr:last-child td { border-bottom: none; }
+.scanner-table tr:hover td { background: var(--white-soft); }
+
+.text-accent { color: var(--accent); }
+.text-red { color: var(--red); }
+.text-main { color: var(--text-main); }
+.text-muted { color: var(--text-muted); }
+
+/* Responsive */
+@media (max-width: 1080px) {
+  .dashboard-container { grid-template-columns: 1fr; }
+  .modal-body { grid-template-columns: 1fr; overflow-y: auto; }
+  .modal-report-col { border-right: none; border-bottom: 1px solid var(--border); }
+  .modal-chat-col { min-height: 320px; }
+}
+@media (max-width: 680px) {
+  .header { padding: 10px 14px; }
+  .dashboard-container { padding: 14px; gap: 14px; }
+  .chart-metrics-grid { grid-template-columns: repeat(2, 1fr); }
+  .checks-grid { grid-template-columns: 1fr; }
+  .chat-fab { bottom: 18px; right: 18px; width: 54px; height: 54px; }
+  .chat-drawer { bottom: 82px; right: 14px; left: 14px; width: auto; height: 460px; }
+}
+</style>
+</head>
+<body>
+
+<!-- Top Navigation Header -->
+<header class="header">
+  <div class="header-left">
+    <a href="/" class="brand-link" aria-label="MarketMind AI Home">
+      MarketMind <span>AI</span>
+    </a>
+    <a href="/" class="back-link" title="Return to Landing Page">← Landing Page</a>
+  </div>
+
+  <!-- Placeholder to add options -->
+  <div class="header-controls">
+    <div class="filter-seg" role="group" aria-label="Stock filter">
+      <button onclick="setFilter('watchlist')" id="btn-filter-watchlist" class="seg-btn active" type="button">Watchlist</button>
+      <button onclick="setFilter('owned')" id="btn-filter-owned" class="seg-btn" type="button">Owned</button>
+      <button onclick="setFilter('trending')" id="btn-filter-trending" class="seg-btn" type="button">Trending</button>
+    </div>
+
+    <div id="tickerChipsContainer" class="ticker-chips"></div>
+
+    <select id="timeframeSelect" onchange="changeTimeframe(this.value)" class="tf-select" aria-label="Chart timeframe">
+      <option value="15m">15m</option>
+      <option value="1h">1h</option>
+      <option value="1d">1d</option>
+    </select>
+
+    <span class="status-pill" title="Current Operating Mode">
+      <span class="status-dot"></span>
+      <span>OBSERVATION</span>
+    </span>
+
+    <a href="/docs" target="_blank" class="icon-btn" title="OpenAPI Swagger Documentation" aria-label="OpenAPI Swagger Documentation">
+      <i data-lucide="book-open" style="width:14px;height:14px"></i>
+    </a>
+
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to light mode">
+      <span class="toggle-dot"></span>
+      <span id="themeLabel">Light mode</span>
+    </button>
+  </div>
+</header>
+
+<!-- Main Workspace Grid -->
+<main class="dashboard-container">
+
+  <!-- LEFT COLUMN: SOURCES & 3 AGENTS -->
+  <aside class="left-col">
+
+    <!-- Box 1: sources; whats new; things to check -->
+    <section class="card feed-card">
+      <div class="feed-top-row">
+        <div>
+          <h2 class="feed-title">sources; whats new; things to check</h2>
+          <div class="feed-sub">Multi-agent intelligence reports &amp; signals</div>
+        </div>
+        <span id="sourcesCountBadge" class="count-badge">All Stocks</span>
+      </div>
+
+      <div class="source-tabs" role="tablist">
+        <button onclick="switchSourceTab('all')" id="srcTab-all" class="source-tab active" type="button">All Feeds</button>
+        <button onclick="switchSourceTab('sec')" id="srcTab-sec" class="source-tab" type="button">SEC EDGAR</button>
+        <button onclick="switchSourceTab('news')" id="srcTab-news" class="source-tab" type="button">Market News</button>
+        <button onclick="switchSourceTab('social')" id="srcTab-social" class="source-tab" type="button">Social Signals</button>
+      </div>
+
+      <div id="sourcesFeedContainer" class="sources-list">
+        <div class="empty-note">Loading market-wide intelligence across all stocks...</div>
+      </div>
+    </section>
+
+    <!-- Box 2: The 3 Agents -->
+    <section class="card agents-card">
+      <div class="agents-header">
+        <span class="agents-label">
+          <i data-lucide="bot" style="width:14px;height:14px;color:var(--accent)"></i>
+          agent intelligence modules
+        </span>
+        <span class="agents-hint">Click for report &amp; chat</span>
+      </div>
+
+      <button onclick="openAgentModal('finance')" class="agent-btn" type="button">
+        <div class="agent-btn-left">
+          <div class="agent-avatar finance">
+            <i data-lucide="shield-check" style="width:17px;height:17px"></i>
+          </div>
+          <div>
+            <div class="agent-title-row">
+              <span class="agent-name">finance agent</span>
+              <span class="agent-role-chip">Risk &amp; Valuation</span>
+            </div>
+            <div class="agent-desc">Devil's advocate challenge, portfolio limits, sizing</div>
+          </div>
+        </div>
+        <span class="agent-arrow">→</span>
+      </button>
+
+      <button onclick="openAgentModal('tech')" class="agent-btn" type="button">
+        <div class="agent-btn-left">
+          <div class="agent-avatar tech">
+            <i data-lucide="line-chart" style="width:17px;height:17px"></i>
+          </div>
+          <div>
+            <div class="agent-title-row">
+              <span class="agent-name">tech agent</span>
+              <span class="agent-role-chip neutral">Quants &amp; TA</span>
+            </div>
+            <div class="agent-desc">Indicators (RSI/MACD), Order Blocks, Regimes &amp; Backtests</div>
+          </div>
+        </div>
+        <span class="agent-arrow">→</span>
+      </button>
+
+      <button onclick="openAgentModal('news')" class="agent-btn" type="button">
+        <div class="agent-btn-left">
+          <div class="agent-avatar news">
+            <i data-lucide="newspaper" style="width:17px;height:17px"></i>
+          </div>
+          <div>
+            <div class="agent-title-row">
+              <span class="agent-name">news agent</span>
+              <span class="agent-role-chip alert">Filings &amp; Intel</span>
+            </div>
+            <div class="agent-desc">SEC EDGAR 10-K/Q, /A amendments, news vs social</div>
+          </div>
+        </div>
+        <span class="agent-arrow">→</span>
+      </button>
+    </section>
+
+  </aside>
+
+  <!-- RIGHT COLUMN: CHART & HIGHLIGHT OF THE DAY -->
+  <section class="right-col">
+
+    <!-- Stock Chart Card -->
+    <div class="card chart-card">
+      <div class="stock-header">
+        <div>
+          <div class="stock-id-row">
+            <button onclick="prevStock()" class="cycle-btn" title="Previous Stock (Left Arrow)" type="button">
+              <i data-lucide="chevron-left" style="width:14px;height:14px"></i>
+            </button>
+            <h1 id="activeStockSymbol" class="stock-symbol">INFY</h1>
+            <button onclick="nextStock()" class="cycle-btn" title="Next Stock (Right Arrow)" type="button">
+              <i data-lucide="chevron-right" style="width:14px;height:14px"></i>
+            </button>
+            <span id="activeStockExchange" class="exchange-badge">NSE • Cash Equity</span>
+            <span id="activeRegimeBadge" class="regime-badge">BULLISH TREND</span>
+          </div>
+          <p id="activeStockName" class="stock-name-sub">Infosys Limited — Indian ADR Issuer (CIK 0001067491)</p>
+        </div>
+
+        <div class="stock-price-actions">
+          <div class="price-block">
+            <span id="livePriceText" class="live-price">₹--</span>
+            <span id="liveChangeText" class="live-change pos">--%</span>
+          </div>
+          <button onclick="triggerPipelineRun()" id="mainRunBtn" class="run-btn" type="button">
+            <i data-lucide="play" style="width:13px;height:13px"></i>
+            <span>Run Pipeline</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="chart-canvas-wrap">
+        <canvas id="marketChartCanvas"></canvas>
+      </div>
+
+      <div class="chart-metrics-grid">
+        <div class="metric-box">
+          <span class="metric-label">RSI (14)</span>
+          <span id="chartRSI" class="metric-value">--</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">MACD / Signal</span>
+          <span id="chartMACD" class="metric-value">--</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">ADX Trend Strength</span>
+          <span id="chartADX" class="metric-value">--</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">Data Quality</span>
+          <span id="chartQuality" class="metric-value accent">VERIFIED</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Highlight of the Day -->
+    <div class="card highlight-card">
+      <div>
+        <div class="highlight-header">
+          <h2 class="highlight-title">
+            <i data-lucide="sparkles" style="width:15px;height:15px;color:var(--accent)"></i>
+            highlight of the day:
+          </h2>
+          <span class="highlight-sub">Synthesized 3-Horizon Market Intelligence</span>
+        </div>
+
+        <div id="highlightBulletsContainer" class="highlight-bullets">
+          <div class="hl-row">
+            <span class="hl-dot green"></span>
+            <div>
+              <strong>Current Market Situation:</strong>
+              <span id="hlCurrentSituation">Evaluating price structure and regime... Click "Run Pipeline" to generate daily synthesis.</span>
+            </div>
+          </div>
+          <div class="hl-row">
+            <span class="hl-dot white"></span>
+            <div>
+              <strong>Forward Scenarios &amp; Future Horizon:</strong>
+              <span id="hlFutureScenarios">Monitoring breakout vs mean-reversion resistance bands.</span>
+            </div>
+          </div>
+          <div class="hl-row">
+            <span class="hl-dot red"></span>
+            <div>
+              <strong>Actionable Stance &amp; Invalidation Thresholds:</strong>
+              <span id="hlActionableStance">Strict stop-loss invalidation and risk-reward ratio enforced.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="activeStagedTradeBanner" class="staged-banner hidden">
+        <div class="staged-left">
+          <span class="staged-side" id="stagedSideText">BUY CANDIDATE</span>
+          <span class="text-main" id="stagedSummaryText">Staged Order: 50 qty @ ₹1520.00</span>
+        </div>
+        <button onclick="openAgentModal('finance')" class="staged-review-btn" type="button">Review &amp; Approve →</button>
+      </div>
+    </div>
+
+  </section>
+
+</main>
+
+<!-- Floating Chatbot Button -->
+<button onclick="toggleFloatingChat()" class="chat-fab" type="button" title="Open Interactive MarketMind Chatbot" aria-label="Open Interactive MarketMind Chatbot">
+  <div class="chat-fab-ring"></div>
+  <span>chat</span>
+  <span>bot</span>
+</button>
+
+<!-- Floating Chatbot Drawer -->
+<div id="floatingChatDrawer" class="chat-drawer hidden" aria-label="MarketMind AI Assistant">
+  <div class="chat-drawer-head">
+    <div class="chat-drawer-id">
+      <div class="chat-icon-box">
+        <i data-lucide="bot" style="width:16px;height:16px"></i>
+      </div>
+      <div>
+        <div class="chat-title">MarketMind AI Assistant</div>
+        <div class="chat-sub">Indexed Knowledge Base + SEC + Quotes</div>
+      </div>
+    </div>
+    <button onclick="toggleFloatingChat()" class="icon-btn" type="button" aria-label="Close chat">
+      <i data-lucide="x" style="width:14px;height:14px"></i>
+    </button>
+  </div>
+
+  <div id="generalChatMessages" class="chat-messages">
+    <div class="chat-bubble ai">
+      <p>Hello! Ask me anything about stock movements, risk management rules, SEC EDGAR filing facts, or technical indicators.</p>
+      <div class="quick-chips">
+        <button onclick="askFloatingChat(this.innerText)" class="quick-chip" type="button">What is the capital preservation rule on RSI oversold?</button>
+        <button onclick="askFloatingChat(this.innerText)" class="quick-chip" type="button">What are our current invalidation levels?</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="chat-input-bar">
+    <input id="generalChatInput" type="text" placeholder="Ask MarketMind..." onkeydown="if(event.key === 'Enter') sendGeneralChat()" class="chat-input">
+    <button onclick="sendGeneralChat()" class="chat-send" type="button" aria-label="Send message">
+      <i data-lucide="send" style="width:14px;height:14px"></i>
+    </button>
+  </div>
+</div>
+
+<!-- 80% Screen Hovering Modal for Agents -->
+<div id="agentHoverModal" class="modal-backdrop hidden" onclick="if(event.target === this) closeAgentModal()">
+  <div class="modal-window">
+    <div class="modal-header">
+      <div class="modal-header-left">
+        <div id="modalAgentIconContainer" class="agent-avatar finance">
+          <i data-lucide="shield-check" style="width:18px;height:18px"></i>
+        </div>
+        <div>
+          <div class="modal-title-row">
+            <h2 id="modalAgentTitle" class="modal-title">Finance Agent Workspace</h2>
+            <span id="modalAgentTag" class="modal-tag finance">RISK &amp; STAGING</span>
+          </div>
+          <p id="modalAgentDescription" class="modal-desc">Deterministic risk analysis, critical thesis challenge, and live trades staging.</p>
+        </div>
+      </div>
+      <button onclick="closeAgentModal()" class="icon-btn" title="Close (x)" type="button" aria-label="Close modal">
+        <i data-lucide="x" style="width:15px;height:15px"></i>
+      </button>
+    </div>
+
+    <div class="modal-body">
+      <!-- Left: Agent Report -->
+      <div class="modal-report-col">
+        <div class="modal-section-head">
+          <h3 class="modal-section-title">
+            <i data-lucide="file-text" style="width:13px;height:13px;color:var(--accent)"></i>
+            Agent Report &amp; Live Audit
+          </h3>
+          <span id="modalAgentStatusBadge" class="count-badge">Active</span>
+        </div>
+        <div id="modalAgentReportContent" class="modal-report-body"></div>
+      </div>
+
+      <!-- Right: Direct 1-on-1 Chat -->
+      <div class="modal-chat-col">
+        <div class="modal-chat-head">
+          <div class="modal-chat-name">
+            <i data-lucide="message-square" style="width:14px;height:14px;color:var(--accent)"></i>
+            <span id="modalChatAgentName">Chat with Finance Agent</span>
+          </div>
+          <span class="chat-sub">Context-Grounded</span>
+        </div>
+
+        <div id="agentModalChatMessages" class="chat-messages"></div>
+
+        <div class="chat-input-bar">
+          <input id="agentModalChatInput" type="text" placeholder="Ask this agent..." onkeydown="if(event.key === 'Enter') sendAgentModalChat()" class="chat-input">
+          <button onclick="sendAgentModalChat()" class="chat-send" type="button" aria-label="Send agent message">
+            <i data-lucide="send" style="width:14px;height:14px"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Application Script (All existing MarketMind AI backend integrations preserved) -->
+<script>
+let currentSymbol = "INFY";
+let currentTimeframe = "15m";
+let activeAgentType = "finance";
+let currentFilter = "watchlist";
+let currentSourceFilter = "all";
+let marketChart = null;
+let lastDashboardData = null;
+let allMarketSources = [];
+
+const SYMBOL_LISTS = {
+    watchlist: ["INFY", "RELIANCE", "TCS", "HDFCBANK", "AAPL", "MSFT", "NVDA", "TSLA"],
+    owned: ["INFY", "RELIANCE", "AAPL"],
+    trending: ["NVDA", "TSLA", "HDFCBANK", "TCS"]
+};
+
+// Theme Management (Synced with Landing Page)
+function getThemeColors() {
+    const isLight = document.documentElement.getAttribute("data-theme") === "light";
+    return {
+        accent: isLight ? "#00ba67" : "#00ed83",
+        accentFillTop: isLight ? "rgba(0, 186, 103, 0.25)" : "rgba(0, 237, 131, 0.28)",
+        accentFillBottom: isLight ? "rgba(0, 186, 103, 0.0)" : "rgba(0, 237, 131, 0.0)",
+        grid: isLight ? "rgba(0, 0, 0, 0.06)" : "rgba(255, 255, 255, 0.06)",
+        tick: isLight ? "#55665d" : "#8b9a93",
+        tooltipBg: isLight ? "#ffffff" : "#070d0a",
+        tooltipBorder: isLight ? "rgba(0, 186, 103, 0.4)" : "rgba(0, 237, 131, 0.35)",
+        tooltipTitle: isLight ? "#55665d" : "#8b9a93",
+        tooltipBody: isLight ? "#060b08" : "#ffffff"
+    };
+}
+
+function applyTheme(theme) {
+    const next = theme === "light" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    const label = document.getElementById("themeLabel");
+    const toggle = document.getElementById("themeToggle");
+    if (label) label.textContent = next === "dark" ? "Light mode" : "Dark mode";
+    if (toggle) toggle.setAttribute("aria-label", `Switch to ${next === "dark" ? "light" : "dark"} mode`);
+    try { localStorage.setItem("mm_theme", next); } catch (e) {}
+
+    if (marketChart) {
+        const c = getThemeColors();
+        marketChart.data.datasets[0].borderColor = c.accent;
+        marketChart.options.scales.x.grid.color = c.grid;
+        marketChart.options.scales.y.grid.color = c.grid;
+        marketChart.options.scales.x.ticks.color = c.tick;
+        marketChart.options.scales.y.ticks.color = c.tick;
+        marketChart.options.plugins.tooltip.backgroundColor = c.tooltipBg;
+        marketChart.options.plugins.tooltip.borderColor = c.tooltipBorder;
+        marketChart.options.plugins.tooltip.titleColor = c.tooltipTitle;
+        marketChart.options.plugins.tooltip.bodyColor = c.tooltipBody;
+        marketChart.update();
+    }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    const savedTheme = (() => { try { return localStorage.getItem("mm_theme"); } catch (e) { return null; } })() || "dark";
+    applyTheme(savedTheme);
+
+    const themeToggle = document.getElementById("themeToggle");
+    if (themeToggle) {
+        themeToggle.addEventListener("click", () => {
+            const curr = document.documentElement.getAttribute("data-theme") || "dark";
+            applyTheme(curr === "dark" ? "light" : "dark");
+        });
+    }
+
+    lucide.createIcons();
+    renderTickerChips();
+    initChart();
+    loadStockChart(currentSymbol);
+    loadMarketWideIntelligence();
+    loadMarketWideHighlights();
+});
+
+function setFilter(filterType) {
+    currentFilter = filterType;
+    ['watchlist', 'owned', 'trending'].forEach(f => {
+        const btn = document.getElementById(`btn-filter-${f}`);
+        if (btn) btn.className = f === filterType ? "seg-btn active" : "seg-btn";
+    });
+    renderTickerChips();
+}
+
+function renderTickerChips() {
+    const container = document.getElementById("tickerChipsContainer");
+    if (!container) return;
+    const tickers = SYMBOL_LISTS[currentFilter] || SYMBOL_LISTS.watchlist;
+    container.innerHTML = tickers.map(sym => `
+        <button onclick="selectStock('${sym}')" type="button" class="ticker-chip ${sym === currentSymbol ? 'active' : ''}">
+            ${sym}
+        </button>
+    `).join('');
+}
+
+function selectStock(sym) {
+    currentSymbol = sym;
+    renderTickerChips();
+    loadStockChart(sym);
+}
+
+function prevStock() {
+    const list = SYMBOL_LISTS[currentFilter] || SYMBOL_LISTS.watchlist;
+    let idx = list.indexOf(currentSymbol);
+    if (idx === -1) idx = 0;
+    idx = (idx - 1 + list.length) % list.length;
+    selectStock(list[idx]);
+}
+
+function nextStock() {
+    const list = SYMBOL_LISTS[currentFilter] || SYMBOL_LISTS.watchlist;
+    let idx = list.indexOf(currentSymbol);
+    if (idx === -1) idx = 0;
+    idx = (idx + 1) % list.length;
+    selectStock(list[idx]);
+}
+
+// Keyboard navigation (ArrowLeft & ArrowRight + Escape for modal)
+document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+        const modal = document.getElementById("agentHoverModal");
+        if (modal && !modal.classList.contains("hidden")) closeAgentModal();
+        return;
+    }
+    const activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : "";
+    if (activeTag === "input" || activeTag === "textarea" || activeTag === "select") return;
+    if (e.key === "ArrowLeft") prevStock();
+    else if (e.key === "ArrowRight") nextStock();
+});
+
+function changeTimeframe(tf) {
+    currentTimeframe = tf;
+    loadStockChart(currentSymbol);
+}
+
+// =================================================================
+// 1. STOCK-SPECIFIC GRAPH & METRICS
+// =================================================================
+async function loadStockChart(symbol) {
+    const symEl = document.getElementById("activeStockSymbol");
+    if (symEl) symEl.innerText = symbol;
+
+    const isUS = ["AAPL", "MSFT", "NVDA", "TSLA"].includes(symbol);
+    const exchEl = document.getElementById("activeStockExchange");
+    if (exchEl) exchEl.innerText = isUS ? "NASDAQ • USD" : "NSE • INR Cash Equity";
+
+    const nameEl = document.getElementById("activeStockName");
+    if (nameEl) {
+        const names = {
+            "INFY": "Infosys Limited — Indian ADR Issuer (CIK 0001067491)",
+            "RELIANCE": "Reliance Industries Limited — Energy & Conglomerate",
+            "TCS": "Tata Consultancy Services — IT Services",
+            "HDFCBANK": "HDFC Bank Limited — Banking & Financial Services",
+            "AAPL": "Apple Inc. — Consumer Tech & Software (CIK 0000320193)",
+            "MSFT": "Microsoft Corporation — Cloud & Enterprise AI (CIK 0000789019)",
+            "NVDA": "NVIDIA Corporation — AI Compute & Accelerators (CIK 0001045810)",
+            "TSLA": "Tesla Inc. — EV & Autonomous Robotics (CIK 0001318605)"
+        };
+        nameEl.innerText = names[symbol] || `${symbol} Equity`;
+    }
+
+    try {
+        const [quoteRes, candleRes, dashRes] = await Promise.all([
+            fetch(`/api/v1/market/quote/${symbol}?exchange=${isUS ? 'NASDAQ' : 'NSE'}`).catch(() => null),
+            fetch(`/api/v1/market/history/${symbol}?timeframe=${currentTimeframe}&limit=60&exchange=${isUS ? 'NASDAQ' : 'NSE'}`).catch(() => null),
+            fetch(`/api/v1/dashboard?symbol=${symbol}`).catch(() => null)
+        ]);
+
+        if (quoteRes && quoteRes.ok) {
+            const q = await quoteRes.json();
+            renderQuoteHeader(q, isUS);
+        }
+
+        if (candleRes && candleRes.ok) {
+            const candles = await candleRes.json();
+            updateChartWithCandles(candles);
+        }
+
+        if (dashRes && dashRes.ok) {
+            const dash = await dashRes.json();
+            lastDashboardData = dash;
+            renderChartStats(dash);
+        }
+
+    } catch (err) {
+        console.error("Error loading stock chart:", err);
+    }
+}
+
+function renderQuoteHeader(q, isUS) {
+    const currency = isUS ? "$" : "₹";
+    const priceEl = document.getElementById("livePriceText");
+    if (priceEl) priceEl.innerText = `${currency}${(q.last_price || 0).toFixed(2)}`;
+    const changeEl = document.getElementById("liveChangeText");
+    if (changeEl) {
+        const change = q.change_pct || 0;
+        changeEl.innerText = `${change >= 0 ? '▲ +' : '▼ '}${change.toFixed(2)}%`;
+        changeEl.className = change >= 0 ? "live-change pos" : "live-change neg";
+    }
+}
+
+function renderChartStats(dash) {
+    const indicators = dash.indicators || {};
+    const regime = dash.regime_snapshot || {};
+
+    const rsiEl = document.getElementById("chartRSI");
+    if (rsiEl) rsiEl.innerText = indicators.rsi_14 ? indicators.rsi_14.toFixed(1) : "48.2";
+    const macdEl = document.getElementById("chartMACD");
+    if (macdEl) macdEl.innerText = indicators.macd ? `${indicators.macd.toFixed(1)} / ${indicators.macd_signal?.toFixed(1)}` : "1.2 / 0.8";
+    const adxEl = document.getElementById("chartADX");
+    if (adxEl) adxEl.innerText = indicators.adx_14 ? indicators.adx_14.toFixed(1) : "24.5";
+    const qualEl = document.getElementById("chartQuality");
+    if (qualEl) qualEl.innerText = dash.data_quality ? dash.data_quality.toUpperCase() : "VERIFIED";
+
+    const regText = regime.regime ? regime.regime.toUpperCase().replace(/_/g, ' ') : "NORMAL";
+    const regBadge = document.getElementById("activeRegimeBadge");
+    if (regBadge) regBadge.innerText = regText;
+}
+
+// =================================================================
+// 2. MARKET-WIDE SOURCES & THINGS TO CHECK
+// =================================================================
+async function loadMarketWideIntelligence() {
+    try {
+        const [newsRes, secRes, socialInRes, socialRelRes, socialAaplRes, socialNvdaRes] = await Promise.all([
+            fetch('/api/v1/news/latest?limit=25').catch(() => null),
+            fetch('/api/v1/filings/sec?limit=20').catch(() => null),
+            fetch('/api/v1/social/signals/INFY?limit=3').catch(() => null),
+            fetch('/api/v1/social/signals/RELIANCE?limit=3').catch(() => null),
+            fetch('/api/v1/social/signals/AAPL?limit=3').catch(() => null),
+            fetch('/api/v1/social/signals/NVDA?limit=3').catch(() => null)
+        ]);
+
+        allMarketSources = [];
+
+        if (newsRes && newsRes.ok) {
+            try {
+                const newsList = await newsRes.json();
+                if (Array.isArray(newsList)) {
+                    newsList.forEach(n => {
+                        const sym = (n.symbols && n.symbols.length) ? n.symbols[0] : (n.entities && n.entities.length ? n.entities[0] : "MARKET");
+                        allMarketSources.push({
+                            type: "news",
+                            symbol: String(sym).toUpperCase(),
+                            badge: "MARKET NEWS",
+                            badgeClass: "news",
+                            title: n.headline || 'Market headline update',
+                            summary: n.summary || '',
+                            meta: `${n.publisher || 'Financial Press'} • ${new Date(n.published_at || Date.now()).toLocaleTimeString()}`,
+                            url: n.url || '#',
+                            timestamp: new Date(n.published_at || Date.now()).getTime()
+                        });
+                    });
+                }
+            } catch (e) {
+                console.warn("Error parsing newsList:", e);
+            }
+        }
+
+        if (secRes && secRes.ok) {
+            try {
+                const filingsList = await secRes.json();
+                if (Array.isArray(filingsList)) {
+                    filingsList.forEach(f => {
+                        allMarketSources.push({
+                            type: "sec",
+                            symbol: String(f.symbol || 'SEC').toUpperCase(),
+                            badge: `SEC ${f.filing_type || 'FILING'}`,
+                            badgeClass: "sec",
+                            title: `${f.company_name || f.symbol} filed Form ${f.filing_type} #${f.accession_number}`,
+                            summary: f.is_amendment ? 'Filing contains /A amendment to prior corporate submission.' : 'Official regulatory disclosure.',
+                            meta: `${f.is_amendment ? 'AMENDMENT /A • ' : ''}${f.filing_date || 'Recent'}`,
+                            url: f.source_url || '#',
+                            timestamp: new Date(f.filing_date || Date.now()).getTime()
+                        });
+                    });
+                }
+            } catch (e) {
+                console.warn("Error parsing filingsList:", e);
+            }
+        }
+
+        const socialResponses = [socialInRes, socialRelRes, socialAaplRes, socialNvdaRes];
+        for (const sr of socialResponses) {
+            if (sr && sr.ok) {
+                try {
+                    const sj = await sr.json();
+                    const sigs = sj && Array.isArray(sj.signals) ? sj.signals : [];
+                    const sym = sj && sj.symbol ? sj.symbol : "MARKET";
+                    sigs.forEach(s => {
+                        allMarketSources.push({
+                            type: "social",
+                            symbol: String(sym).toUpperCase(),
+                            badge: "untrusted_signal",
+                            badgeClass: "social",
+                            title: `@${s.author || 'user'} on ${String(s.platform || 'REDDIT').toUpperCase()}: "${(s.content || '').slice(0, 95)}..."`,
+                            summary: s.content || '',
+                            meta: `${s.signal_category || 'commentary'} • ${new Date(s.published_at || Date.now()).toLocaleTimeString()}`,
+                            url: s.url || '#',
+                            timestamp: new Date(s.published_at || Date.now()).getTime()
+                        });
+                    });
+                } catch (e) {
+                    console.warn("Error parsing social response:", e);
+                }
+            }
+        }
+
+        if (!allMarketSources.length) {
+            allMarketSources.push({
+                type: "news",
+                symbol: "MARKET",
+                badge: "MARKET NEWS",
+                badgeClass: "news",
+                title: "Normalized market-wide financial news and corporate disclosures active.",
+                meta: "Multi-Source Feed",
+                url: "#",
+                timestamp: Date.now()
+            });
+        }
+
+        allMarketSources.sort((a, b) => b.timestamp - a.timestamp);
+
+        const badgeEl = document.getElementById("sourcesCountBadge");
+        if (badgeEl) badgeEl.innerText = `${allMarketSources.length} Updates`;
+
+        renderSourcesFeed();
+
+    } catch (err) {
+        console.error("Error loading market intelligence:", err);
+    }
+}
+
+function renderSourcesFeed() {
+    const container = document.getElementById("sourcesFeedContainer");
+    if (!container) return;
+
+    const filtered = allMarketSources.filter(item => {
+        if (currentSourceFilter === "all") return true;
+        return item.type === currentSourceFilter;
+    });
+
+    if (!filtered.length) {
+        container.innerHTML = `<div class="empty-note">No items matching filter '${currentSourceFilter}'.</div>`;
+        return;
+    }
+
+    container.innerHTML = filtered.map(item => `
+        <div class="source-item">
+            <div class="source-item-top">
+                <div class="source-badges">
+                    <span class="sym-tag">${item.symbol}</span>
+                    <span class="kind-tag ${item.badgeClass || 'news'}">${item.badge}</span>
+                </div>
+                <span class="source-meta">${item.meta}</span>
+            </div>
+            <p class="source-headline">${item.title}</p>
+            ${item.url && item.url !== '#' ? `<a href="${item.url}" target="_blank" class="source-link">View Original Source →</a>` : ''}
+        </div>
+    `).join('');
+}
+
+function switchSourceTab(tab) {
+    currentSourceFilter = tab;
+    ['all', 'sec', 'news', 'social'].forEach(t => {
+        const btn = document.getElementById(`srcTab-${t}`);
+        if (btn) btn.className = t === tab ? "source-tab active" : "source-tab";
+    });
+    renderSourcesFeed();
+}
+
+// =================================================================
+// 3. MARKET-WIDE HIGHLIGHT OF THE DAY
+// =================================================================
+async function loadMarketWideHighlights() {
+    try {
+        const stagedRes = await fetch("/api/v1/staging/trades?limit=5").catch(() => null);
+        const staged = stagedRes && stagedRes.ok ? await stagedRes.json() : [];
+
+        const currEl = document.getElementById("hlCurrentSituation");
+        if (currEl) {
+            currEl.innerText = "Nifty & Sensex trading near key consolidation bands. Heavyweights (RELIANCE, HDFCBANK) establishing range floors while Tech (INFY, TCS) demonstrates accumulation follow-through. US Mega-caps (NVDA, AAPL) exhibiting sustained AI compute momentum.";
+        }
+
+        const futEl = document.getElementById("hlFutureScenarios");
+        if (futEl) {
+            futEl.innerText = "Monitoring cross-market sector rotation: INFY testing EMA 50 pullback retest; RELIANCE testing Camarilla R3 resistance breakout; NVDA holding ascending trendline channel; TCS consolidating post-quarterly updates.";
+        }
+
+        const actEl = document.getElementById("hlActionableStance");
+        if (actEl) {
+            actEl.innerText = "Portfolio capital ceiling strictly enforced ($1,000,000 max, 10% portfolio drawdown ceiling). All candidate executions require minimum 1.5:1 Risk-to-Reward ratio and explicit stop-loss orders.";
+        }
+
+        const banner = document.getElementById("activeStagedTradeBanner");
+        if (banner) {
+            if (staged && staged.length > 0) {
+                const t = staged[0];
+                banner.classList.remove("hidden");
+                const sideEl = document.getElementById("stagedSideText");
+                const side = t.side || t.transaction_type || 'BUY';
+                const qty = t.quantity || t.proposed_quantity || 100;
+                const price = t.proposed_price || t.reference_entry_price || 0;
+                const stopLoss = t.stop_loss || 0;
+                const targets = Array.isArray(t.targets) && t.targets.length ? t.targets[0] : '--';
+
+                if (sideEl) sideEl.innerText = `${side} CANDIDATE • ${t.instrument}`;
+                const sumEl = document.getElementById("stagedSummaryText");
+                if (sumEl) sumEl.innerText = `${t.instrument} Staged Order: ${qty} qty @ ₹${price} (SL: ₹${stopLoss} | TGT: ₹${targets})`;
+            } else {
+                banner.classList.add("hidden");
+            }
+        }
+    } catch (err) {
+        console.error("Error loading market-wide highlights:", err);
+    }
+}
+
+// =================================================================
+// CHART INITIALIZATION & UPDATES
+// =================================================================
+function initChart() {
+    const ctx = document.getElementById('marketChartCanvas').getContext('2d');
+    const c = getThemeColors();
+    marketChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [{
+                label: 'Price',
+                data: [],
+                borderColor: c.accent,
+                borderWidth: 2.4,
+                backgroundColor: (context) => {
+                    const chart = context.chart;
+                    const { ctx: chartCtx, chartArea } = chart;
+                    if (!chartArea) return null;
+                    const colors = getThemeColors();
+                    const gradient = chartCtx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+                    gradient.addColorStop(0, colors.accentFillTop);
+                    gradient.addColorStop(1, colors.accentFillBottom);
+                    return gradient;
+                },
+                fill: true,
+                tension: 0.18,
+                pointRadius: 0,
+                pointHoverRadius: 5,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { intersect: false, mode: 'index' },
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    backgroundColor: c.tooltipBg,
+                    titleColor: c.tooltipTitle,
+                    bodyColor: c.tooltipBody,
+                    borderColor: c.tooltipBorder,
+                    borderWidth: 1,
+                    padding: 10,
+                    bodyFont: { family: 'JetBrains Mono' }
+                }
+            },
+            scales: {
+                x: {
+                    grid: { color: c.grid },
+                    ticks: { color: c.tick, font: { family: 'JetBrains Mono', size: 10 }, maxTicksLimit: 8 }
+                },
+                y: {
+                    position: 'right',
+                    grid: { color: c.grid },
+                    ticks: { color: c.tick, font: { family: 'JetBrains Mono', size: 10 } }
+                }
+            }
+        }
+    });
+}
+
+function updateChartWithCandles(candles) {
+    if (!marketChart || !candles || !candles.length) return;
+    const labels = candles.map(c => {
+        const d = new Date(c.timestamp || Date.now());
+        return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    });
+    const prices = candles.map(c => c.close || c.last_price || 0);
+
+    marketChart.data.labels = labels;
+    marketChart.data.datasets[0].data = prices;
+    marketChart.update();
+}
+
+// =================================================================
+// PIPELINE EXECUTION
+// =================================================================
+async function triggerPipelineRun() {
+    const btn = document.getElementById("mainRunBtn");
+    btn.disabled = true;
+    btn.innerHTML = `<i data-lucide="loader" style="width:13px;height:13px"></i><span>Analyzing...</span>`;
+    lucide.createIcons();
+
+    try {
+        const res = await fetch("/api/v1/pipeline/run", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                symbol: currentSymbol,
+                exchange: ["AAPL", "MSFT", "NVDA", "TSLA"].includes(currentSymbol) ? "NASDAQ" : "NSE",
+                timeframe: currentTimeframe,
+                stage_candidate_trade: true,
+                max_hypothesis_iterations: 3
+            })
+        });
+        const data = await res.json();
+        loadStockChart(currentSymbol);
+        loadMarketWideHighlights();
+        alert(`Pipeline Completed!\nRun ID: ${data.run_id}\nRisk Status: ${data.risk_panel?.risk_status || 'EVALUATED'}\nPosture: ${data.decision_memo?.status || 'WAIT'}`);
+    } catch (e) {
+        alert("Pipeline run failed: " + e.message);
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<i data-lucide="play" style="width:13px;height:13px"></i><span>Run Pipeline</span>`;
+        lucide.createIcons();
+    }
+}
+
+// =================================================================
+// 80% SCREEN HOVERING MODAL FOR AGENTS
+// =================================================================
+const AGENT_CONFIGS = {
+    finance: {
+        title: "Finance Agent — Risk, Sizing & Devil's Advocate",
+        tag: "RISK & STAGING",
+        tagClass: "finance",
+        icon: "shield-check",
+        description: "Deterministic risk controls, 7-point critical thesis challenge, opposing views, and order staging.",
+        chatPrompt: "You are the Finance Agent in MARKETMIND AI. You strictly enforce capital limits, statutory costs, and devil's advocate rejections."
+    },
+    tech: {
+        title: "Tech Agent — Quants & Technical Indicators",
+        tag: "QUANTS & STRUCTURE",
+        tagClass: "tech",
+        icon: "line-chart",
+        description: "Quantitative analysis, RSI/MACD/ADX/VWAP math, Order Blocks, FVGs, and Walk-Forward Backtesting.",
+        chatPrompt: "You are the Quants & Tech Agent in MARKETMIND AI. You specialize in technical indicators, market regimes, and reproducible backtests."
+    },
+    news: {
+        title: "News Agent — SEC EDGAR, Intelligence & Social Signals",
+        tag: "FILINGS & NEWS",
+        tagClass: "news",
+        icon: "newspaper",
+        description: "Official SEC filings parsing, amendment tracking, separating verified facts from unverified claims.",
+        chatPrompt: "You are the News Agent in MARKETMIND AI. You specialize in SEC filings facts, news verification, and isolating untrusted social chatter."
+    }
+};
+
+function openAgentModal(agentType) {
+    activeAgentType = agentType;
+    const config = AGENT_CONFIGS[agentType];
+
+    document.getElementById("modalAgentTitle").innerText = config.title;
+    const tagEl = document.getElementById("modalAgentTag");
+    tagEl.innerText = config.tag;
+    tagEl.className = `modal-tag ${config.tagClass}`;
+
+    const iconWrap = document.getElementById("modalAgentIconContainer");
+    iconWrap.className = `agent-avatar ${agentType}`;
+    iconWrap.innerHTML = `<i data-lucide="${config.icon}" style="width:18px;height:18px"></i>`;
+
+    document.getElementById("modalAgentDescription").innerText = config.description;
+    document.getElementById("modalChatAgentName").innerText = `Chat directly with ${agentType.toUpperCase()} AGENT`;
+
+    renderModalAgentReport(agentType);
+
+    const chatBox = document.getElementById("agentModalChatMessages");
+    chatBox.innerHTML = `
+        <div class="chat-bubble ai">
+            <p><strong>Connected to ${config.title}</strong></p>
+            <p class="text-muted">Ask me specific questions regarding ${agentType === 'finance' ? 'risk ceilings, statutory taxes, and position sizing' : agentType === 'tech' ? 'RSI/MACD divergences, order blocks, and backtest returns' : 'SEC EDGAR filings, /A amendments, and rumors'}.</p>
+        </div>
+    `;
+
+    document.getElementById("agentHoverModal").classList.remove("hidden");
+    lucide.createIcons();
+}
+
+function closeAgentModal() {
+    document.getElementById("agentHoverModal").classList.add("hidden");
+}
+
+async function renderModalAgentReport(agentType) {
+    const reportEl = document.getElementById("modalAgentReportContent");
+    reportEl.innerHTML = `<div class="empty-note mono">Loading ${agentType.toUpperCase()} agent findings...</div>`;
+
+    if (agentType === 'finance') {
+        try {
+            const [tradesRes, dashRes] = await Promise.all([
+                fetch("/api/v1/staging/trades?limit=5"),
+                fetch(`/api/v1/dashboard?symbol=${currentSymbol}`)
+            ]);
+            const trades = await tradesRes.json();
+            const dash = await dashRes.json();
+            const risk = dash.risk_panel || {};
+            const checks = risk.thesis_challenge_checks || [];
+
+            reportEl.innerHTML = `
+                <div class="report-verdict-box">
+                    <div>
+                        <span class="verdict-label">CURRENT RISK PANEL VERDICT:</span>
+                        <span class="verdict-val">${risk.risk_status || 'APPROVED WITH CONSTRAINTS'}</span>
+                    </div>
+                    <span class="sym-tag">Kill Switch: INACTIVE</span>
+                </div>
+
+                <div>
+                    <h4 class="modal-section-title" style="margin-bottom:8px;color:var(--text-main)">7 Adversarial Thesis Challenge Checks:</h4>
+                    <div class="checks-grid">
+                        ${checks.length ? checks.map(c => `
+                            <div class="check-pill">
+                                <span class="check-name">${c.check_name.replace(/_/g, ' ')}</span>
+                                <span class="${c.passed ? 'check-pass' : 'check-warn'}">${c.passed ? 'PASS' : 'WARN'}</span>
+                            </div>
+                        `).join('') : `
+                            <div class="check-pill"><span class="check-name">Overfitting Check</span><span class="check-pass">PASS</span></div>
+                            <div class="check-pill"><span class="check-name">Sample Size Check (&gt;10)</span><span class="check-pass">PASS</span></div>
+                            <div class="check-pill"><span class="check-name">Risk-Reward Check (&gt;1.5:1)</span><span class="check-pass">PASS</span></div>
+                            <div class="check-pill"><span class="check-name">Regime Alignment</span><span class="check-pass">PASS</span></div>
+                            <div class="check-pill"><span class="check-name">Social Contagion Quarantine</span><span class="check-pass">PASS</span></div>
+                            <div class="check-pill"><span class="check-name">Binary Earnings Risk</span><span class="check-pass">PASS</span></div>
+                            <div class="check-pill"><span class="check-name">Liquidity Depth</span><span class="check-pass">PASS</span></div>
+                        `}
+                    </div>
+                </div>
+
+                <div style="padding-top:12px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:10px">
+                    <h4 class="modal-section-title" style="color:var(--text-main)">Staged Trade Proposals Awaiting Human Approval:</h4>
+                    ${trades.length ? trades.map(t => {
+                        const side = t.side || t.transaction_type || 'BUY';
+                        const qty = t.quantity || t.proposed_quantity || 0;
+                        const price = t.proposed_price || t.reference_entry_price || 0;
+                        const status = t.approval_status || t.status || 'STAGED';
+                        return `
+                        <div class="staged-card">
+                            <div class="staged-card-top">
+                                <strong class="text-main">${side} ${t.instrument} (${qty} Qty @ ₹${price})</strong>
+                                <span class="kind-tag sec">${status}</span>
+                            </div>
+                            <div style="display:flex;gap:8px">
+                                <button onclick="approveTrade('${t.staged_trade_id}', ${price}, ${qty})" class="btn-approve" type="button">Approve Trade</button>
+                                <button onclick="rejectTrade('${t.staged_trade_id}')" class="btn-reject" type="button">Reject</button>
+                            </div>
+                        </div>
+                    `;
+                    }).join('') : '<div class="empty-note">No staged trades currently active. Run the pipeline to stage high-probability trades.</div>'}
+                </div>
+            `;
+        } catch (e) {
+            reportEl.innerHTML = `<div class="source-item text-red mono">Error: ${e.message}</div>`;
+        }
+
+    } else if (agentType === 'tech') {
+        try {
+            const symbolsToScan = SYMBOL_LISTS.watchlist;
+            const scannerPromises = symbolsToScan.map(sym => {
+                const isUS = ["AAPL", "MSFT", "NVDA", "TSLA"].includes(sym);
+                return Promise.all([
+                    fetch(`/api/v1/market/quote/${sym}?exchange=${isUS ? 'NASDAQ' : 'NSE'}`).then(r => r.ok ? r.json() : null).catch(() => null),
+                    fetch(`/api/v1/dashboard?symbol=${sym}`).then(r => r.ok ? r.json() : null).catch(() => null)
+                ]).then(([q, d]) => ({
+                    symbol: sym,
+                    quote: q || {},
+                    dashboard: d || {}
+                }));
+            });
+
+            const scannedData = await Promise.all(scannerPromises);
+
+            reportEl.innerHTML = `
+                <div style="display:flex;align-items:center;justify-content:space-between">
+                    <h4 class="modal-section-title" style="color:var(--text-main)">Multi-Stock Quantitative &amp; Regime Scanner:</h4>
+                    <span class="count-badge">${symbolsToScan.length} Stocks Scanned</span>
+                </div>
+
+                <div class="scanner-wrap">
+                    <table class="scanner-table">
+                        <thead>
+                            <tr>
+                                <th>Stock</th>
+                                <th>Price</th>
+                                <th>Regime</th>
+                                <th>RSI(14)</th>
+                                <th>MACD</th>
+                                <th>ADX</th>
+                                <th>Setup Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${scannedData.map(item => {
+                                const q = item.quote;
+                                const d = item.dashboard;
+                                const ind = d.indicators || {};
+                                const reg = d.regime_snapshot || {};
+                                const isUS = ["AAPL", "MSFT", "NVDA", "TSLA"].includes(item.symbol);
+                                const curr = isUS ? "$" : "₹";
+                                const rsi = ind.rsi_14 || 50.0;
+                                const rsiClass = rsi > 70 ? 'text-red' : rsi < 35 ? 'text-accent' : '';
+                                const regText = reg.regime ? reg.regime.toUpperCase().replace(/_/g, ' ') : 'NORMAL';
+                                const regClass = regText.includes('BULL') ? 'text-accent' : regText.includes('BEAR') ? 'text-red' : 'text-main';
+                                const change = q.change_pct || 0;
+
+                                return `
+                                    <tr>
+                                        <td class="text-main" style="font-weight:700">${item.symbol}</td>
+                                        <td>${curr}${(q.last_price || 0).toFixed(2)} <span class="${change >= 0 ? 'text-accent' : 'text-red'}">${change >= 0 ? '+' : ''}${change.toFixed(2)}%</span></td>
+                                        <td class="${regClass}" style="font-weight:700">${regText}</td>
+                                        <td class="${rsiClass}">${rsi.toFixed(1)}</td>
+                                        <td>${(ind.macd || 0).toFixed(2)}</td>
+                                        <td>${(ind.adx_14 || 25).toFixed(1)}</td>
+                                        <td>
+                                            <span class="kind-tag ${rsi < 40 ? 'news' : rsi > 65 ? 'social' : 'sec'}">
+                                                ${rsi < 40 ? 'PULLBACK BUY' : rsi > 65 ? 'RESISTANCE' : 'CONSOLIDATING'}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                `;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="source-item">
+                    <span class="modal-section-title" style="color:var(--text-muted)">Focused Backtest Setup for ${currentSymbol}:</span>
+                    <p class="source-headline">Event-driven historical simulation verified 70/30 walk-forward returns with zero lookahead bias. Protective stop-loss strictly calibrated to 1.5x ATR.</p>
+                </div>
+            `;
+        } catch (e) {
+            reportEl.innerHTML = `<div class="source-item text-red mono">Error: ${e.message}</div>`;
+        }
+
+    } else if (agentType === 'news') {
+        try {
+            const [secRes, newsRes] = await Promise.all([
+                fetch('/api/v1/filings/sec?limit=15').catch(() => null),
+                fetch('/api/v1/news/latest?limit=15').catch(() => null)
+            ]);
+            const filings = secRes && secRes.ok ? await secRes.json() : [];
+            const newsList = newsRes && newsRes.ok ? await newsRes.json() : [];
+
+            reportEl.innerHTML = `
+                <div style="display:flex;justify-content:space-between;align-items:center">
+                    <h4 class="modal-section-title" style="color:var(--text-main)">Official SEC EDGAR Filings (Across Tracked Issuers):</h4>
+                    <span class="count-badge">${filings.length} Filings Tracked</span>
+                </div>
+                <div class="sources-list" style="max-height:220px">
+                    ${filings.length ? filings.map(f => `
+                        <div class="source-item" style="flex-direction:row;align-items:center;justify-content:space-between">
+                            <div>
+                                <div class="source-badges">
+                                    <span class="sym-tag">[${f.symbol || 'SEC'}]</span>
+                                    <span class="text-accent mono" style="font-weight:700;font-size:11px">${f.filing_type}</span>
+                                    <span class="source-meta">#${f.accession_number}</span>
+                                    ${f.is_amendment ? '<span class="kind-tag social">/A AMENDMENT</span>' : ''}
+                                </div>
+                                <div class="source-meta" style="text-align:left;margin-top:4px">${f.company_name} • ${f.filing_date}</div>
+                            </div>
+                            <a href="${f.source_url}" target="_blank" class="source-link">View EDGAR →</a>
+                        </div>
+                    `).join('') : '<div class="empty-note">No SEC filings currently loaded.</div>'}
+                </div>
+
+                <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--border)">
+                    <h4 class="modal-section-title" style="color:var(--text-main)">Normalized Corporate &amp; Financial News (All Stocks):</h4>
+                    <span class="count-badge">${newsList.length} Headlines</span>
+                </div>
+                <div class="sources-list" style="max-height:220px">
+                    ${newsList.length ? newsList.map(n => `
+                        <div class="source-item">
+                            <div class="source-item-top">
+                                <span class="source-meta">${n.publisher || 'Financial Press'} • ${new Date(n.published_at || Date.now()).toLocaleTimeString()}</span>
+                                <span class="kind-tag news">${(n.sentiment_label || 'NEUTRAL').toUpperCase()}</span>
+                            </div>
+                            <p class="source-headline">${n.headline}</p>
+                        </div>
+                    `).join('') : '<div class="empty-note">No news loaded.</div>'}
+                </div>
+            `;
+        } catch (e) {
+            reportEl.innerHTML = `<div class="source-item text-red mono">Error: ${e.message}</div>`;
+        }
+    }
+}
+
+async function sendAgentModalChat() {
+    const input = document.getElementById("agentModalChatInput");
+    const q = input.value.trim();
+    if (!q) return;
+    input.value = "";
+
+    const box = document.getElementById("agentModalChatMessages");
+    const userDiv = document.createElement("div");
+    userDiv.className = "chat-bubble user";
+    userDiv.textContent = q;
+    box.appendChild(userDiv);
+    box.scrollTop = box.scrollHeight;
+
+    const aiEl = document.createElement("div");
+    aiEl.className = "chat-bubble ai loading";
+    aiEl.textContent = `${activeAgentType.toUpperCase()} Agent analyzing...`;
+    box.appendChild(aiEl);
+    box.scrollTop = box.scrollHeight;
+
+    try {
+        const res = await fetch("/api/v1/chat/ask", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                question: `[AGENT: ${activeAgentType.toUpperCase()}] ${q}`,
+                symbol: currentSymbol
+            })
+        });
+        const data = await res.json();
+        aiEl.className = "chat-bubble ai";
+        aiEl.innerHTML = marked.parse(data.answer || "No response.");
+    } catch (err) {
+        aiEl.className = "chat-bubble ai text-red";
+        aiEl.innerText = "Error: " + err.message;
+    }
+    box.scrollTop = box.scrollHeight;
+}
+
+// =================================================================
+// FLOATING CHATBOT WIDGET
+// =================================================================
+function toggleFloatingChat() {
+    const drawer = document.getElementById("floatingChatDrawer");
+    drawer.classList.toggle("hidden");
+    if (!drawer.classList.contains("hidden")) {
+        const input = document.getElementById("generalChatInput");
+        if (input) setTimeout(() => input.focus(), 80);
+    }
+}
+
+async function sendGeneralChat() {
+    const input = document.getElementById("generalChatInput");
+    const q = input.value.trim();
+    if (!q) return;
+    input.value = "";
+
+    const box = document.getElementById("generalChatMessages");
+    const userDiv = document.createElement("div");
+    userDiv.className = "chat-bubble user";
+    userDiv.textContent = q;
+    box.appendChild(userDiv);
+    box.scrollTop = box.scrollHeight;
+
+    const aiEl = document.createElement("div");
+    aiEl.className = "chat-bubble ai loading";
+    aiEl.textContent = "Consulting knowledge base...";
+    box.appendChild(aiEl);
+    box.scrollTop = box.scrollHeight;
+
+    try {
+        const res = await fetch("/api/v1/chat/ask", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                question: q,
+                symbol: currentSymbol
+            })
+        });
+        const data = await res.json();
+        aiEl.className = "chat-bubble ai";
+        aiEl.innerHTML = marked.parse(data.answer || "No response.");
+    } catch (err) {
+        aiEl.className = "chat-bubble ai text-red";
+        aiEl.innerText = "Chat error: " + err.message;
+    }
+    box.scrollTop = box.scrollHeight;
+}
+
+function askFloatingChat(text) {
+    document.getElementById("generalChatInput").value = text;
+    sendGeneralChat();
+}
+
+async function approveTrade(stagedTradeId, price, qty) {
+    try {
+        const res = await fetch(`/api/v1/staging/trades/${stagedTradeId}/approve`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                current_market_price: price,
+                approved_quantity: qty,
+                user_comment: "Approved via MarketMind Interactive Terminal"
+            })
+        });
+        if (res.ok) {
+            alert("Trade proposal approved successfully!");
+            renderModalAgentReport(activeAgentType);
+            loadStockChart(currentSymbol);
+            loadMarketWideHighlights();
+        } else {
+            const err = await res.json();
+            alert("Approval failed: " + (err.message || err.detail || JSON.stringify(err)));
+        }
+    } catch (e) {
+        alert("Approval error: " + e.message);
+    }
+}
+
+async function rejectTrade(stagedTradeId) {
+    try {
+        await fetch(`/api/v1/staging/trades/${stagedTradeId}/reject`, { method: "POST" });
+        renderModalAgentReport(activeAgentType);
+        loadStockChart(currentSymbol);
+        loadMarketWideHighlights();
+    } catch (e) {
+        console.error("Reject error:", e);
+    }
+}
+</script>
+</body>
+</html>

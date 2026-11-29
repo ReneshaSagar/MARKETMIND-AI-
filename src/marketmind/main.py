@@ -118,10 +118,21 @@ if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
-# Interactive Dashboard UI (Root & /dashboard)
+# Interactive Landing Page (/) & Dashboard UI (/dashboard)
 @app.get("/", include_in_schema=False)
-@app.get("/dashboard", include_in_schema=False)
 async def root():
+    index_path = STATIC_DIR / "index.html"
+    if index_path.exists():
+        return FileResponse(index_path)
+    return RedirectResponse(url="/docs")
+
+
+@app.get("/dashboard", include_in_schema=False)
+@app.get("/dashboard.html", include_in_schema=False)
+async def dashboard_ui():
+    dashboard_path = STATIC_DIR / "dashboard.html"
+    if dashboard_path.exists():
+        return FileResponse(dashboard_path)
     index_path = STATIC_DIR / "index.html"
     if index_path.exists():
         return FileResponse(index_path)
