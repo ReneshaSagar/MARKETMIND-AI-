@@ -2953,10 +2953,16 @@ function openAgentModal(agentType) {
     renderModalAgentReport(agentType);
 
     const chatBox = document.getElementById("agentModalChatMessages");
+    const welcomeMsg = agentType === 'finance'
+        ? "I am your Senior Portfolio Risk Officer. I'm actively monitoring our ₹1.21M equity across SBIN, INFY, and RELIANCE, enforcing our 1% per-trade risk ceiling, and reviewing staged orders."
+        : agentType === 'tech'
+        ? "I am your Quantitative Technical Analyst. Tracking multi-timeframe price action, order blocks, EMA crosses, and RSI/MACD divergence across our holdings and watchlist."
+        : "I am your Regulatory Intelligence Analyst. Ingesting SEC EDGAR filings and corporate disclosures, while quarantining unverified social media hype and rumors.";
+
     chatBox.innerHTML = `
         <div class="chat-bubble ai">
             <p><strong>Connected to ${config.title}</strong></p>
-            <p class="text-muted">Ask me specific questions regarding ${agentType === 'finance' ? 'risk ceilings, statutory taxes, and position sizing' : agentType === 'tech' ? 'RSI/MACD divergences, order blocks, and backtest returns' : 'SEC EDGAR filings, /A amendments, and rumors'}.</p>
+            <p class="text-muted">${welcomeMsg}</p>
         </div>
     `;
 
@@ -3194,8 +3200,9 @@ async function sendAgentModalChat() {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-                question: `[AGENT: ${activeAgentType.toUpperCase()}] ${q}`,
-                symbol: currentSymbol
+                question: q,
+                symbol: currentSymbol,
+                agent_type: activeAgentType
             })
         });
         const data = await res.json();
@@ -3245,7 +3252,8 @@ async function sendGeneralChat() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 question: q,
-                symbol: currentSymbol
+                symbol: currentSymbol,
+                agent_type: "general"
             })
         });
         const data = await res.json();
