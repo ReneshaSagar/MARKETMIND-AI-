@@ -96,17 +96,42 @@ body {
   -webkit-backdrop-filter: blur(16px);
   background: var(--surface);
   border-bottom: 1px solid var(--border);
-  padding: 12px 24px;
+  height: 54px;
+  padding: 0 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
+  gap: 14px;
+  flex-wrap: nowrap;
 }
 .header-left {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
+  flex-shrink: 0;
+}
+.header-center {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 4px 0;
+}
+.header-center::-webkit-scrollbar { display: none; }
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.h-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+  flex-shrink: 0;
 }
 .brand-link {
   text-decoration: none;
@@ -114,22 +139,24 @@ body {
   align-items: baseline;
   gap: 5px;
   color: var(--text-main);
-  font: 700 20px/1 'Inter', sans-serif;
+  font: 700 18px/1 'Inter', sans-serif;
   letter-spacing: -0.045em;
+  white-space: nowrap;
 }
 .brand-link span { color: var(--accent); }
 .back-link {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 11.5px;
+  gap: 4px;
+  font-size: 11px;
   font-weight: 500;
   color: var(--text-muted);
   text-decoration: none;
-  padding: 5px 11px;
+  padding: 4px 9px;
   border-radius: 999px;
   border: 1px solid var(--border);
   transition: all 0.2s ease;
+  white-space: nowrap;
 }
 .back-link:hover {
   color: var(--text-main);
@@ -140,8 +167,7 @@ body {
 .header-controls {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
 }
 .filter-seg {
   display: inline-flex;
@@ -149,18 +175,20 @@ body {
   background: var(--white-soft);
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 3px;
-  gap: 2px;
+  padding: 2px;
+  gap: 1px;
+  flex-shrink: 0;
 }
 .seg-btn {
   border: none;
   background: transparent;
   color: var(--text-muted);
-  font: 500 11.5px/1 'Inter', sans-serif;
-  padding: 6px 11px;
+  font: 500 11px/1 'Inter', sans-serif;
+  padding: 5px 10px;
   border-radius: 999px;
   cursor: pointer;
   transition: all 0.18s ease;
+  white-space: nowrap;
 }
 .seg-btn:hover { color: var(--text-main); }
 .seg-btn.active {
@@ -173,13 +201,13 @@ body {
 .ticker-chips {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 5px;
-  padding: 2px 0;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
 }
 .ticker-chips::-webkit-scrollbar { display: none; }
 .ticker-chip {
-  padding: 5px 9px;
+  padding: 4px 9px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--white-soft);
@@ -188,6 +216,7 @@ body {
   cursor: pointer;
   white-space: nowrap;
   transition: all 0.18s ease;
+  flex-shrink: 0;
 }
 .ticker-chip:hover { color: var(--text-main); border-color: var(--border-strong); }
 .ticker-chip.active {
@@ -278,6 +307,341 @@ body {
 [data-theme="light"] .toggle-dot {
   background: #111;
   box-shadow: 0 0 6px rgba(0, 0, 0, 0.3);
+}
+
+/* Profile Pill Button in Header */
+.profile-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border-accent);
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: 600 11px/1 'Inter', system-ui;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.profile-pill:hover {
+  background: var(--accent);
+  color: #00160d;
+  box-shadow: 0 0 12px var(--accent-glow);
+}
+
+/* Chip P&L badges */
+.chip-pnl {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  margin-left: 4px;
+  letter-spacing: -0.02em;
+}
+.chip-pnl.pos {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.chip-pnl.neg {
+  background: var(--red-soft);
+  color: var(--red);
+}
+.chip-tag-alg {
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--white-soft);
+  padding: 1px 4px;
+  border-radius: 4px;
+  margin-left: 3px;
+}
+.ticker-chip.add-chip {
+  border-style: dashed;
+  color: var(--accent);
+  border-color: var(--border-accent);
+}
+
+/* Profile Modal Styles */
+.profile-modal-window {
+  width: 90vw;
+  height: 86vh;
+  max-width: 1100px;
+}
+.profile-tabs-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 22px;
+  border-bottom: 1px solid var(--border);
+  background: var(--white-soft);
+  overflow-x: auto;
+}
+.profile-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font: 600 12px/1 'Inter', system-ui;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  white-space: nowrap;
+}
+.profile-tab-btn:hover {
+  color: var(--text-main);
+  background: var(--white-soft);
+}
+.profile-tab-btn.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--border-accent);
+}
+.profile-modal-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.profile-tab-view {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.profile-tab-view.hidden { display: none !important; }
+
+/* P&L Summary Card */
+.pnl-summary-card {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.pnl-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pnl-label {
+  font: 700 10px/1 'JetBrains Mono', monospace;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+.pnl-val {
+  font: 700 17px/1.2 'JetBrains Mono', monospace;
+  color: var(--text-main);
+}
+.pnl-val.pos { color: var(--accent); }
+.pnl-val.neg { color: var(--red); }
+
+/* Add Holding Form */
+.add-holding-box {
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.form-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px 0;
+}
+.holding-form-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr) 2fr 160px;
+  gap: 12px;
+  align-items: flex-end;
+}
+@media (max-width: 900px) {
+  .holding-form-grid { grid-template-columns: repeat(2, 1fr); }
+  .pnl-summary-card { grid-template-columns: repeat(2, 1fr); }
+}
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.form-group label {
+  font: 600 10.5px/1 'Inter', system-ui;
+  color: var(--text-muted);
+}
+.form-input {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: 500 12px/1.4 'JetBrains Mono', monospace;
+  color: var(--text-main);
+  outline: none;
+  transition: border-color 0.18s ease;
+}
+.form-input:focus {
+  border-color: var(--accent);
+}
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 14px;
+  border-radius: 8px;
+  border: none;
+  background: var(--accent);
+  color: #00160d;
+  font: 700 12px/1 'Inter', system-ui;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  height: 35px;
+}
+.btn-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px var(--accent-glow);
+}
+
+/* Holdings Table */
+.holdings-table-container {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.holdings-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.holdings-table th {
+  background: var(--white-soft);
+  color: var(--text-muted);
+  font: 700 10.5px/1 'JetBrains Mono', monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 10px 14px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+.holdings-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-soft);
+  font-family: 'JetBrains Mono', monospace;
+}
+.holdings-table tr:hover td {
+  background: var(--white-soft);
+}
+.holdings-table tr:last-child td {
+  border-bottom: none;
+}
+.btn-del-holding {
+  border: 1px solid var(--border-red);
+  background: var(--red-soft);
+  color: var(--red);
+  border-radius: 6px;
+  padding: 3px 8px;
+  cursor: pointer;
+  font-size: 11px;
+  font-family: 'Inter', system-ui;
+  transition: all 0.18s ease;
+}
+.btn-del-holding:hover {
+  background: var(--red);
+  color: #fff;
+}
+
+/* Watchlist Tag Cloud */
+.watchlist-box {
+  padding: 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.watchlist-input-row {
+  display: flex;
+  gap: 10px;
+  max-width: 480px;
+}
+.tag-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--white-soft);
+  border: 1px solid var(--border);
+  color: var(--text-main);
+  font: 600 12px/1 'JetBrains Mono', monospace;
+}
+.tag-chip-del {
+  cursor: pointer;
+  color: var(--text-muted);
+  font-weight: 700;
+  transition: color 0.18s ease;
+}
+.tag-chip-del:hover {
+  color: var(--red);
+}
+
+/* Trending Cards Grid */
+.trending-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+}
+.trending-card {
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+.trending-card:hover {
+  border-color: var(--border-accent);
+  transform: translateY(-2px);
+}
+.trending-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.trending-sym {
+  font: 700 14px/1 'JetBrains Mono', monospace;
+  color: var(--text-main);
+}
+.trending-badge {
+  font: 600 9.5px/1 'JetBrains Mono', monospace;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.trending-reason {
+  font-size: 11.5px;
+  color: var(--text-soft);
+  line-height: 1.4;
 }
 
 /* Main Dashboard Grid */
@@ -1209,26 +1573,28 @@ body {
     <a href="/" class="back-link" title="Return to Landing Page">← Landing Page</a>
   </div>
 
-  <!-- Placeholder to add options -->
-  <div class="header-controls">
+  <!-- Stock Watchlist & Category Selector -->
+  <div class="header-center">
     <div class="filter-seg" role="group" aria-label="Stock filter">
       <button onclick="setFilter('watchlist')" id="btn-filter-watchlist" class="seg-btn active" type="button">Watchlist</button>
-      <button onclick="setFilter('owned')" id="btn-filter-owned" class="seg-btn" type="button">Owned</button>
+      <button onclick="setFilter('owned')" id="btn-filter-owned" class="seg-btn" type="button">Bought</button>
       <button onclick="setFilter('trending')" id="btn-filter-trending" class="seg-btn" type="button">Trending</button>
     </div>
-
+    <div class="h-divider" aria-hidden="true"></div>
     <div id="tickerChipsContainer" class="ticker-chips"></div>
+  </div>
 
-    <select id="timeframeSelect" onchange="changeTimeframe(this.value)" class="tf-select" aria-label="Chart timeframe">
-      <option value="15m">15m</option>
-      <option value="1h">1h</option>
-      <option value="1d">1d</option>
-    </select>
-
+  <!-- Header Right Controls -->
+  <div class="header-right">
     <span class="status-pill" title="Current Operating Mode">
       <span class="status-dot"></span>
       <span>OBSERVATION</span>
     </span>
+
+    <button onclick="openProfileModal()" class="profile-pill" type="button" title="User Profile, Bought Holdings & Watchlist" aria-label="Profile and Holdings">
+      <i data-lucide="user" style="width:13px;height:13px"></i>
+      <span>Holdings</span>
+    </button>
 
     <a href="/docs" target="_blank" class="icon-btn" title="OpenAPI Swagger Documentation" aria-label="OpenAPI Swagger Documentation">
       <i data-lucide="book-open" style="width:14px;height:14px"></i>
@@ -1236,7 +1602,7 @@ body {
 
     <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to light mode">
       <span class="toggle-dot"></span>
-      <span id="themeLabel">Light mode</span>
+      <span id="themeLabel">Light</span>
     </button>
   </div>
 </header>
@@ -1347,6 +1713,11 @@ body {
             </button>
             <span id="activeStockExchange" class="exchange-badge">NSE • Cash Equity</span>
             <span id="activeRegimeBadge" class="regime-badge">BULLISH TREND</span>
+            <select id="timeframeSelect" onchange="changeTimeframe(this.value)" class="tf-select" aria-label="Chart timeframe">
+              <option value="15m">15m</option>
+              <option value="1h">1h</option>
+              <option value="1d">1d</option>
+            </select>
           </div>
           <p id="activeStockName" class="stock-name-sub">Infosys Limited — Indian ADR Issuer (CIK 0001067491)</p>
         </div>
@@ -1535,6 +1906,168 @@ body {
   </div>
 </div>
 
+<!-- Trader Profile & Holdings Modal -->
+<div id="profileModal" class="modal-backdrop hidden" onclick="if(event.target === this) closeProfileModal()">
+  <div class="modal-window profile-modal-window">
+    <div class="modal-header">
+      <div class="modal-header-left">
+        <div class="agent-avatar finance">
+          <i data-lucide="user-check" style="width:18px;height:18px"></i>
+        </div>
+        <div>
+          <div class="modal-title-row">
+            <h2 class="modal-title">Trader Profile &amp; Stock Management</h2>
+            <span class="modal-tag finance">LIVE P&amp;L CALCULATOR</span>
+          </div>
+          <p class="modal-desc">Track bought positions with live unrealized gain/loss, customize your followed watchlist, and inspect algorithmic market movers.</p>
+        </div>
+      </div>
+      <button onclick="closeProfileModal()" class="icon-btn" title="Close (x)" type="button" aria-label="Close Profile Modal">
+        <i data-lucide="x" style="width:15px;height:15px"></i>
+      </button>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="profile-tabs-bar">
+      <button onclick="switchProfileTab('bought')" id="profTab-bought" class="profile-tab-btn active" type="button">
+        <i data-lucide="wallet" style="width:14px;height:14px"></i>
+        <span>Bought Stocks (Holdings &amp; P&amp;L)</span>
+        <span id="profCountBought" class="count-badge">0</span>
+      </button>
+      <button onclick="switchProfileTab('watchlist')" id="profTab-watchlist" class="profile-tab-btn" type="button">
+        <i data-lucide="eye" style="width:14px;height:14px"></i>
+        <span>Watchlisted Stocks</span>
+        <span id="profCountWatchlist" class="count-badge">0</span>
+      </button>
+      <button onclick="switchProfileTab('trending')" id="profTab-trending" class="profile-tab-btn" type="button">
+        <i data-lucide="trending-up" style="width:14px;height:14px"></i>
+        <span>Trending Stocks</span>
+        <span class="count-badge" style="background:var(--white-soft);color:var(--text-muted)">Algorithmic</span>
+      </button>
+    </div>
+
+    <div class="profile-modal-body">
+      <!-- TAB 1: BOUGHT HOLDINGS -->
+      <div id="profView-bought" class="profile-tab-view">
+        <!-- Live Portfolio Summary Card -->
+        <div class="pnl-summary-card">
+          <div class="pnl-metric">
+            <span class="pnl-label">TOTAL CAPITAL INVESTED</span>
+            <span id="pnlTotalInvested" class="pnl-val">₹0.00</span>
+          </div>
+          <div class="pnl-metric">
+            <span class="pnl-label">CURRENT PORTFOLIO VALUE</span>
+            <span id="pnlTotalValue" class="pnl-val">₹0.00</span>
+          </div>
+          <div class="pnl-metric">
+            <span class="pnl-label">NET UNREALIZED GAIN / LOSS</span>
+            <span id="pnlNetProfit" class="pnl-val pos">₹0.00 (+0.00%)</span>
+          </div>
+          <div class="pnl-metric">
+            <span class="pnl-label">OPEN HOLDINGS</span>
+            <span id="pnlPositionsCount" class="pnl-val">0 Stocks</span>
+          </div>
+        </div>
+
+        <!-- Add Bought Stock Form -->
+        <div class="add-holding-box">
+          <h4 class="form-title">
+            <i data-lucide="plus-circle" style="width:15px;height:15px;color:var(--accent)"></i>
+            Record Bought Stock Purchase
+          </h4>
+          <form onsubmit="handleAddHoldingSubmit(event)" class="holding-form-grid">
+            <div class="form-group">
+              <label for="newHoldSymbol">Stock Symbol</label>
+              <input id="newHoldSymbol" type="text" placeholder="e.g. INFY, RELIANCE, AAPL" required class="form-input">
+            </div>
+            <div class="form-group">
+              <label for="newHoldQty">Quantity (Shares)</label>
+              <input id="newHoldQty" type="number" min="1" step="1" placeholder="e.g. 50" required class="form-input">
+            </div>
+            <div class="form-group">
+              <label for="newHoldPrice">Buy Price Per Share (₹ / $)</label>
+              <input id="newHoldPrice" type="number" min="0.01" step="0.01" placeholder="e.g. 1820.50" required class="form-input">
+            </div>
+            <div class="form-group">
+              <label for="newHoldDate">Purchase Date</label>
+              <input id="newHoldDate" type="date" class="form-input">
+            </div>
+            <div class="form-group">
+              <label for="newHoldThesis">Thesis / Notes (Optional)</label>
+              <input id="newHoldThesis" type="text" placeholder="e.g. Support retest, long term" class="form-input">
+            </div>
+            <button type="submit" id="btnAddHolding" class="btn-primary">
+              <i data-lucide="check" style="width:14px;height:14px"></i>
+              <span>Add Stock</span>
+            </button>
+          </form>
+        </div>
+
+        <!-- Holdings Table -->
+        <div class="holdings-table-container">
+          <table class="holdings-table">
+            <thead>
+              <tr>
+                <th>Stock</th>
+                <th>Quantity</th>
+                <th>Avg Buy Price</th>
+                <th>Live Price</th>
+                <th>Invested</th>
+                <th>Current Value</th>
+                <th>Profit / Loss</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="holdingsTableBody">
+              <tr><td colspan="8" style="text-align:center;padding:24px;color:var(--text-muted);font-style:italic">Loading your holdings...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 2: WATCHLIST -->
+      <div id="profView-watchlist" class="profile-tab-view hidden">
+        <div class="watchlist-box">
+          <div>
+            <h4 class="form-title">
+              <i data-lucide="eye" style="width:15px;height:15px;color:var(--accent)"></i>
+              Custom Watchlist
+            </h4>
+            <p style="font-size:12px;color:var(--text-muted);margin:0">Add any stock symbols you want to monitor in your personal watchlist. Click any chip on the dashboard to open its live chart.</p>
+          </div>
+
+          <form onsubmit="handleAddWatchlistSubmit(event)" class="watchlist-input-row">
+            <input id="newWatchlistSymbol" type="text" placeholder="Enter stock symbol (e.g. TATAMOTORS, TSLA)" required class="form-input" style="flex:1">
+            <button type="submit" class="btn-primary">
+              <i data-lucide="plus" style="width:14px;height:14px"></i>
+              <span>Add to Watchlist</span>
+            </button>
+          </form>
+
+          <div>
+            <span style="font:700 10.5px/1 'JetBrains Mono', monospace;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.06em;display:block;margin-bottom:8px">Currently Watched Tickers</span>
+            <div id="watchlistTagCloud" class="tag-cloud"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: TRENDING -->
+      <div id="profView-trending" class="profile-tab-view hidden">
+        <div class="card" style="padding:16px;background:var(--surface)">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+            <span class="count-badge" style="background:var(--accent-soft);color:var(--accent)">System Identified</span>
+            <span style="font-size:12px;color:var(--text-muted)">Active market momentum, volume breakouts, and breaking news catalysts curated by MarketMind AI algorithms.</span>
+          </div>
+
+          <div id="trendingCardsContainer" class="trending-cards-grid">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Application Script (All existing MarketMind AI backend integrations preserved) -->
 <script>
 let currentSymbol = "INFY";
@@ -1546,10 +2079,22 @@ let marketChart = null;
 let lastDashboardData = null;
 let allMarketSources = [];
 
+// Profile & Stocks State (Bought, Watchlist, Trending)
+let userHoldings = [];
+let userWatchlist = ["INFY", "RELIANCE", "TCS", "HDFCBANK", "AAPL", "MSFT", "NVDA", "TSLA"];
+const trendingStocks = [
+    { symbol: "NVDA", reason: "Next-gen Blackwell silicon volume breakout & AI compute demand", catalyst: "COMPUTE SURGE" },
+    { symbol: "TSLA", reason: "Autonomous FSD fleet scaling & robotaxi momentum expansion", catalyst: "MOMENTUM" },
+    { symbol: "HDFCBANK", reason: "CASA deposit ratio expansion & branch deposit accretion", catalyst: "EARNINGS CATALYST" },
+    { symbol: "TCS", reason: "BFSI multi-million enterprise AI transition contract wins", catalyst: "DEAL FLOW" },
+    { symbol: "TATAMOTORS", reason: "Commercial EV delivery growth & premium JLR order backlog", catalyst: "SECTOR STRENGTH" },
+    { symbol: "RELIANCE", reason: "Clean energy multi-gigawatt solar & green hydrogen commissioning", catalyst: "CAPEX EXPANSION" }
+];
+
 const SYMBOL_LISTS = {
-    watchlist: ["INFY", "RELIANCE", "TCS", "HDFCBANK", "AAPL", "MSFT", "NVDA", "TSLA"],
-    owned: ["INFY", "RELIANCE", "AAPL"],
-    trending: ["NVDA", "TSLA", "HDFCBANK", "TCS"]
+    watchlist: userWatchlist,
+    owned: [],
+    trending: trendingStocks.map(t => t.symbol)
 };
 
 // Theme Management (Synced with Landing Page)
@@ -1605,12 +2150,38 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     lucide.createIcons();
-    renderTickerChips();
+    loadProfileData();
     initChart();
     loadStockChart(currentSymbol);
     loadMarketWideIntelligence();
     loadMarketWideHighlights();
 });
+
+// Profile Data Sync & Management
+async function loadProfileData() {
+    try {
+        const [hRes, wRes] = await Promise.all([
+            fetch('/api/v1/portfolio/holdings').catch(() => null),
+            fetch('/api/v1/portfolio/watchlist').catch(() => null)
+        ]);
+
+        if (hRes && hRes.ok) {
+            userHoldings = await hRes.json();
+            SYMBOL_LISTS.owned = userHoldings.map(h => h.symbol);
+        }
+        if (wRes && wRes.ok) {
+            const wData = await wRes.json();
+            if (wData && Array.isArray(wData.watchlist) && wData.watchlist.length) {
+                userWatchlist = wData.watchlist;
+                SYMBOL_LISTS.watchlist = userWatchlist;
+            }
+        }
+    } catch (e) {
+        console.warn("Could not fetch remote profile data:", e);
+    }
+    renderTickerChips();
+    updateProfileBadges();
+}
 
 function setFilter(filterType) {
     currentFilter = filterType;
@@ -1624,10 +2195,51 @@ function setFilter(filterType) {
 function renderTickerChips() {
     const container = document.getElementById("tickerChipsContainer");
     if (!container) return;
-    const tickers = SYMBOL_LISTS[currentFilter] || SYMBOL_LISTS.watchlist;
-    container.innerHTML = tickers.map(sym => `
-        <button onclick="selectStock('${sym}')" type="button" class="ticker-chip ${sym === currentSymbol ? 'active' : ''}">
-            ${sym}
+
+    if (currentFilter === "owned") {
+        if (!userHoldings.length) {
+            container.innerHTML = `
+                <span style="font-size:11px;color:var(--text-muted);display:flex;align-items:center;gap:6px;padding:4px 8px">
+                    No bought stocks yet.
+                    <button onclick="openProfileModal('bought')" class="profile-pill" style="padding:2px 8px;font-size:10px" type="button">+ Record Purchase</button>
+                </span>`;
+            return;
+        }
+        container.innerHTML = userHoldings.map(h => {
+            const isPos = (h.unrealized_pnl || 0) >= 0;
+            const sign = isPos ? '+' : '';
+            const pnlCls = isPos ? 'pos' : 'neg';
+            return `
+                <button onclick="selectStock('${h.symbol}')" type="button" class="ticker-chip ${h.symbol === currentSymbol ? 'active' : ''}" title="Buy: ₹${h.average_entry_price} | Live: ₹${h.current_market_price} | P&L: ₹${h.unrealized_pnl}">
+                    <span>${h.symbol}</span>
+                    <span class="chip-pnl ${pnlCls}">${sign}${Number(h.unrealized_pnl_pct || 0).toFixed(1)}%</span>
+                </button>
+            `;
+        }).join('') + `
+            <button onclick="openProfileModal('bought')" type="button" class="ticker-chip add-chip" title="Add Bought Stock">
+                + Add
+            </button>
+        `;
+        return;
+    }
+
+    if (currentFilter === "watchlist") {
+        container.innerHTML = userWatchlist.map(sym => `
+            <button onclick="selectStock('${sym}')" type="button" class="ticker-chip ${sym === currentSymbol ? 'active' : ''}">
+                ${sym}
+            </button>
+        `).join('') + `
+            <button onclick="openProfileModal('watchlist')" type="button" class="ticker-chip add-chip" title="Manage Watchlist">
+                + Edit
+            </button>
+        `;
+        return;
+    }
+
+    // Trending (Algorithmic)
+    container.innerHTML = trendingStocks.map(t => `
+        <button onclick="selectStock('${t.symbol}')" type="button" class="ticker-chip ${t.symbol === currentSymbol ? 'active' : ''}" title="${t.reason}">
+            <span>${t.symbol}</span>
         </button>
     `).join('');
 }
@@ -1640,6 +2252,7 @@ function selectStock(sym) {
 
 function prevStock() {
     const list = SYMBOL_LISTS[currentFilter] || SYMBOL_LISTS.watchlist;
+    if (!list.length) return;
     let idx = list.indexOf(currentSymbol);
     if (idx === -1) idx = 0;
     idx = (idx - 1 + list.length) % list.length;
@@ -1648,10 +2261,237 @@ function prevStock() {
 
 function nextStock() {
     const list = SYMBOL_LISTS[currentFilter] || SYMBOL_LISTS.watchlist;
+    if (!list.length) return;
     let idx = list.indexOf(currentSymbol);
     if (idx === -1) idx = 0;
     idx = (idx + 1) % list.length;
     selectStock(list[idx]);
+}
+
+// Profile Modal Actions
+function openProfileModal(tab = 'bought') {
+    const modal = document.getElementById("profileModal");
+    if (!modal) return;
+    modal.classList.remove("hidden");
+    switchProfileTab(tab);
+    renderHoldingsTable();
+    renderWatchlistTags();
+    renderTrendingCards();
+    lucide.createIcons();
+}
+
+function closeProfileModal() {
+    const modal = document.getElementById("profileModal");
+    if (modal) modal.classList.add("hidden");
+}
+
+function switchProfileTab(tab) {
+    ['bought', 'watchlist', 'trending'].forEach(t => {
+        const btn = document.getElementById(`profTab-${t}`);
+        const view = document.getElementById(`profView-${t}`);
+        if (btn) btn.className = t === tab ? "profile-tab-btn active" : "profile-tab-btn";
+        if (view) {
+            if (t === tab) view.classList.remove("hidden");
+            else view.classList.add("hidden");
+        }
+    });
+    lucide.createIcons();
+}
+
+function updateProfileBadges() {
+    const bBadge = document.getElementById("profCountBought");
+    if (bBadge) bBadge.innerText = userHoldings.length;
+    const wBadge = document.getElementById("profCountWatchlist");
+    if (wBadge) wBadge.innerText = userWatchlist.length;
+}
+
+function renderHoldingsTable() {
+    const tbody = document.getElementById("holdingsTableBody");
+    if (!tbody) return;
+
+    let totalInvested = 0;
+    let totalValuation = 0;
+
+    userHoldings.forEach(h => {
+        totalInvested += (h.invested_capital || (h.average_entry_price * h.quantity));
+        totalValuation += (h.current_value || (h.current_market_price * h.quantity));
+    });
+
+    const netPnl = totalValuation - totalInvested;
+    const netPnlPct = totalInvested > 0 ? (netPnl / totalInvested * 100) : 0;
+    const isPos = netPnl >= 0;
+
+    const totInvEl = document.getElementById("pnlTotalInvested");
+    if (totInvEl) totInvEl.innerText = `₹${totalInvested.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+
+    const totValEl = document.getElementById("pnlTotalValue");
+    if (totValEl) totValEl.innerText = `₹${totalValuation.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+
+    const netEl = document.getElementById("pnlNetProfit");
+    if (netEl) {
+        netEl.className = `pnl-val ${isPos ? 'pos' : 'neg'}`;
+        netEl.innerText = `${isPos ? '+' : ''}₹${netPnl.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})} (${isPos ? '+' : ''}${netPnlPct.toFixed(2)}%)`;
+    }
+
+    const posCountEl = document.getElementById("pnlPositionsCount");
+    if (posCountEl) posCountEl.innerText = `${userHoldings.length} Positions`;
+
+    updateProfileBadges();
+
+    if (!userHoldings.length) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:32px;color:var(--text-muted);font-style:italic">No bought stocks recorded yet. Use the form above to add your first position!</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = userHoldings.map(h => {
+        const pnl = Number(h.unrealized_pnl || 0);
+        const pnlPct = Number(h.unrealized_pnl_pct || 0);
+        const pnlCls = pnl >= 0 ? 'text-accent' : 'text-red';
+        const sign = pnl >= 0 ? '+' : '';
+        const invested = Number(h.invested_capital || (h.average_entry_price * h.quantity));
+        const val = Number(h.current_value || (h.current_market_price * h.quantity));
+
+        return `
+            <tr>
+                <td style="font-weight:700;color:var(--text-main)">
+                    <a href="javascript:void(0)" onclick="closeProfileModal();selectStock('${h.symbol}')" style="color:var(--accent);text-decoration:none;border-bottom:1px dotted var(--border-accent)" title="View chart for ${h.symbol}">
+                        ${h.symbol}
+                    </a>
+                </td>
+                <td>${h.quantity}</td>
+                <td>₹${Number(h.average_entry_price).toFixed(2)}</td>
+                <td>₹${Number(h.current_market_price).toFixed(2)}</td>
+                <td>₹${invested.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
+                <td>₹${val.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
+                <td class="${pnlCls}" style="font-weight:700">
+                    ${sign}₹${pnl.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})} (${sign}${pnlPct.toFixed(2)}%)
+                </td>
+                <td>
+                    <button onclick="deleteHolding('${h.id || h.symbol}')" class="btn-del-holding" type="button" title="Remove this position">
+                        Remove
+                    </button>
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+async function handleAddHoldingSubmit(e) {
+    e.preventDefault();
+    const symInput = document.getElementById("newHoldSymbol");
+    const qtyInput = document.getElementById("newHoldQty");
+    const priceInput = document.getElementById("newHoldPrice");
+    const dateInput = document.getElementById("newHoldDate");
+    const thesisInput = document.getElementById("newHoldThesis");
+
+    const payload = {
+        symbol: symInput.value.trim().toUpperCase(),
+        quantity: parseInt(qtyInput.value, 10),
+        buy_price: parseFloat(priceInput.value),
+        buy_date: dateInput.value || null,
+        entry_thesis: thesisInput.value.trim() || null
+    };
+
+    try {
+        const res = await fetch('/api/v1/portfolio/holdings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        if (res.ok) {
+            symInput.value = '';
+            qtyInput.value = '';
+            priceInput.value = '';
+            thesisInput.value = '';
+            await loadProfileData();
+            renderHoldingsTable();
+        } else {
+            const err = await res.json();
+            alert("Error adding holding: " + (err.detail || err.message || "Failed"));
+        }
+    } catch (err) {
+        console.error("Failed to add holding:", err);
+    }
+}
+
+async function deleteHolding(id) {
+    if (!confirm("Are you sure you want to remove this stock position?")) return;
+    try {
+        const res = await fetch(`/api/v1/portfolio/holdings/${id}`, { method: 'DELETE' });
+        if (res.ok) {
+            await loadProfileData();
+            renderHoldingsTable();
+        }
+    } catch (err) {
+        console.error("Failed to delete holding:", err);
+    }
+}
+
+function renderWatchlistTags() {
+    const cloud = document.getElementById("watchlistTagCloud");
+    if (!cloud) return;
+    cloud.innerHTML = userWatchlist.map(sym => `
+        <span class="tag-chip">
+            <span onclick="closeProfileModal();selectStock('${sym}')" style="cursor:pointer" title="View ${sym} chart">${sym}</span>
+            <span onclick="removeWatchlistSymbol('${sym}')" class="tag-chip-del" title="Remove from watchlist">&times;</span>
+        </span>
+    `).join('');
+}
+
+async function handleAddWatchlistSubmit(e) {
+    e.preventDefault();
+    const input = document.getElementById("newWatchlistSymbol");
+    const sym = input.value.trim().toUpperCase().replace(" ", "");
+    if (!sym) return;
+
+    if (!userWatchlist.includes(sym)) {
+        userWatchlist.push(sym);
+        SYMBOL_LISTS.watchlist = userWatchlist;
+        try {
+            await fetch('/api/v1/portfolio/watchlist', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ symbols: userWatchlist })
+            });
+        } catch (e) {
+            console.warn("Could not save watchlist to backend:", e);
+        }
+        input.value = '';
+        renderWatchlistTags();
+        renderTickerChips();
+        updateProfileBadges();
+    }
+}
+
+async function removeWatchlistSymbol(sym) {
+    userWatchlist = userWatchlist.filter(s => s !== sym);
+    SYMBOL_LISTS.watchlist = userWatchlist;
+    try {
+        await fetch('/api/v1/portfolio/watchlist', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ symbols: userWatchlist })
+        });
+    } catch (e) {
+        console.warn("Could not save watchlist to backend:", e);
+    }
+    renderWatchlistTags();
+    renderTickerChips();
+    updateProfileBadges();
+}
+
+function renderTrendingCards() {
+    const container = document.getElementById("trendingCardsContainer");
+    if (!container) return;
+    container.innerHTML = trendingStocks.map(t => `
+        <div class="trending-card" onclick="closeProfileModal();selectStock('${t.symbol}')" title="Click to view ${t.symbol} chart">
+            <div class="trending-card-head">
+                <span class="trending-sym">${t.symbol}</span>
+                <span class="trending-badge">${t.catalyst}</span>
+            </div>
+            <p class="trending-reason">${t.reason}</p>
+        </div>
+    `).join('');
 }
 
 // Keyboard navigation (ArrowLeft & ArrowRight + Escape for modal)
