@@ -6,35 +6,37 @@
 <style>
 :root{color-scheme:dark;--accent:#00ed83;--toggle-bg:rgba(255,255,255,.10);--toggle-fg:#fff}
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030605;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-.stage{position:relative;width:100vw;height:100svh;overflow:hidden;background:#030605;isolation:isolate}
-.art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center top;user-select:none;-webkit-user-drag:none;transition:opacity .35s ease,filter .35s ease}
+.stage{position:relative;width:100vw;height:100vh;overflow:hidden;background:#030605;display:flex;align-items:center;justify-content:center;isolation:isolate;transition:background .35s ease}
+.stage[data-theme="light"]{background:radial-gradient(circle at 50% 30%,#cce0ea 0%,#a8c4d0 60%,#6894a4 100%)}
+.hero-frame{position:relative;width:100%;height:100%;max-width:150vh;max-height:66.667vw;aspect-ratio:1536 / 1024;margin:auto;display:flex;align-items:center;justify-content:center}
+.art{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;user-select:none;-webkit-user-drag:none;transition:opacity .35s ease}
 .art.light{opacity:0}.stage[data-theme="light"] .art.dark{opacity:0}.stage[data-theme="light"] .art.light{opacity:1}
-/* The canvas is deliberately clipped around the bull and bear silhouettes. */
 #pixelField{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
-.theme-toggle{position:absolute;z-index:5;right:clamp(16px,2.2vw,36px);top:clamp(14px,2vh,26px);display:flex;align-items:center;gap:8px;border:1px solid rgba(255,255,255,.17);border-radius:999px;padding:7px 11px;background:rgba(8,12,12,.24);backdrop-filter:blur(12px);color:#fff;font:500 11px/1 ui-sans-serif,system-ui;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;opacity:.58;transition:opacity .2s,border-color .2s,background .2s}
+.theme-toggle{position:absolute;z-index:10;right:clamp(16px,2.2vw,36px);top:clamp(14px,2vh,26px);display:flex;align-items:center;gap:8px;border:1px solid rgba(255,255,255,.17);border-radius:999px;padding:7px 11px;background:rgba(8,12,12,.24);backdrop-filter:blur(12px);color:#fff;font:500 11px/1 ui-sans-serif,system-ui;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;opacity:.75;transition:opacity .2s,border-color .2s,background .2s}
 .theme-toggle:hover,.theme-toggle:focus-visible{opacity:1;border-color:rgba(0,237,131,.65);outline:none}.toggle-dot{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}
 .stage[data-theme="light"] .theme-toggle{background:rgba(255,255,255,.48);border-color:rgba(0,0,0,.16);color:#111}.stage[data-theme="light"] .toggle-dot{background:#111;box-shadow:0 0 8px rgba(0,0,0,.35)}
-.dashboard-link{position:absolute;z-index:4;left:50%;top:39.5%;transform:translate(-50%,-50%);width:21.5%;height:5.4%;min-width:170px;min-height:40px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:13px;background:#00ed83;color:#00160d;text-decoration:none;font:650 clamp(13px,1.65vw,20px)/1 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:-.035em;box-shadow:0 7px 28px rgba(0,237,131,.16);transition:transform .2s ease,box-shadow .2s ease,background .2s ease,top .25s ease;cursor:pointer;outline-offset:5px}
-.stage[data-theme="light"] .dashboard-link{top:35.8%}
-.dashboard-link:hover{transform:translate(-50%,-50%) scale(1.025);box-shadow:0 9px 34px rgba(0,237,131,.28)}
+.dashboard-link{position:absolute;z-index:4;left:50%;top:36.6%;transform:translate(-50%,-50%);width:21.5%;height:5.4%;min-width:160px;min-height:38px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:13px;background:#00ed83;color:#00160d;text-decoration:none;font:650 clamp(13px,1.65vw,20px)/1 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:-.035em;box-shadow:0 7px 28px rgba(0,237,131,.25);transition:transform .2s ease,box-shadow .2s ease,background .2s ease,top .25s ease;cursor:pointer;outline-offset:5px}
+.stage[data-theme="light"] .dashboard-link{top:34.2%;box-shadow:0 7px 28px rgba(0,237,131,.35)}
+.dashboard-link:hover{transform:translate(-50%,-50%) scale(1.035);box-shadow:0 9px 34px rgba(0,237,131,.45)}
 .dashboard-link:focus-visible{outline:2px solid var(--accent)}
 .cta-arrow{font-size:1.35em;font-weight:400;line-height:.7}
-@media(max-aspect-ratio: 3/2){.art{object-position:left top}}
-@media(max-width:700px){.art{object-position:center top}.dashboard-link{width:43%;height:5.8%;top:40.5%;min-width:0;font-size:13px}.stage[data-theme="light"] .dashboard-link{top:37%}.theme-toggle{font-size:10px;padding:7px 9px}}
+@media(max-width:700px){.dashboard-link{width:38%;min-width:135px;height:6%;font-size:12px}.theme-toggle{font-size:10px;padding:7px 9px}}
 @media(prefers-reduced-motion:reduce){.art,.theme-toggle{transition:none}}
 </style>
 </head>
 <body>
 <main class="stage" id="stage" data-theme="dark" aria-label="MarketMind AI landing page">
-  <img class="art dark" src="/static/assets/marketmind-dark.png" alt="MarketMind AI trading scene with a teal bull and red bear" draggable="false">
-  <img class="art light" src="/static/assets/marketmind-light.png" alt="MarketMind AI light trading scene with a teal bull and red bear" draggable="false">
-  <canvas id="pixelField" aria-hidden="true"></canvas>
-  <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to light mode"><span class="toggle-dot"></span><span id="themeLabel">Light mode</span></button>
-  <a class="dashboard-link" href="/dashboard" aria-label="Enter Dashboard" title="Enter Dashboard"><span>Enter Dashboard</span><span class="cta-arrow" aria-hidden="true">→</span></a>
+  <div class="hero-frame" id="heroFrame">
+    <img class="art dark" src="/static/assets/marketmind-dark.png" alt="MarketMind AI trading scene with a teal bull and red bear" draggable="false">
+    <img class="art light" src="/static/assets/marketmind-light.png" alt="MarketMind AI light trading scene with a teal bull and red bear" draggable="false">
+    <canvas id="pixelField" aria-hidden="true"></canvas>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to light mode"><span class="toggle-dot"></span><span id="themeLabel">Light mode</span></button>
+    <a class="dashboard-link" href="/dashboard" aria-label="Enter Dashboard" title="Enter Dashboard"><span>Enter Dashboard</span><span class="cta-arrow" aria-hidden="true">→</span></a>
+  </div>
 </main>
 <script>
 (()=>{
- const stage=document.getElementById('stage'),canvas=document.getElementById('pixelField'),ctx=canvas.getContext('2d',{alpha:true});
+ const stage=document.getElementById('stage'),heroFrame=document.getElementById('heroFrame'),canvas=document.getElementById('pixelField'),ctx=canvas.getContext('2d',{alpha:true});
  const toggle=document.getElementById('themeToggle'),label=document.getElementById('themeLabel');
  let w=0,h=0,dpr=1,cols=0,rows=0,cells=[],mouse={x:-1000,y:-1000},raf=0;
  const cell=12, radius=150;
@@ -48,12 +50,10 @@
  }
  try{const saved=localStorage.getItem('mm_theme');if(saved==='light'||saved==='dark')applyTheme(saved);}catch(e){}
  function resize(){
-   const r=stage.getBoundingClientRect();w=r.width;h=r.height;dpr=Math.min(devicePixelRatio||1,2);
+   const r=heroFrame.getBoundingClientRect();w=r.width;h=r.height;dpr=Math.min(devicePixelRatio||1,2);
    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);canvas.style.width=w+'px';canvas.style.height=h+'px';ctx.setTransform(dpr,0,0,dpr,0,0);
    cols=Math.ceil(w/cell);rows=Math.ceil(h/cell);cells=Array.from({length:cols*rows},(_,i)=>({x:(i%cols)*cell,y:Math.floor(i/cols)*cell,seed:Math.random(),phase:Math.random()*Math.PI*2}));draw();
  }
- // Normalized polygon masks keep the particle field behind the two animals.
- // Coordinates are based on the supplied 3:2 reference artwork.
  const masks=[
   [[.045,.79],[.075,.72],[.105,.67],[.14,.66],[.17,.61],[.21,.53],[.24,.47],[.29,.44],[.36,.45],[.43,.43],[.43,.56],[.39,.66],[.35,.76],[.29,.86],[.23,.94],[.12,.91],[.07,.84]],
   [[.61,.36],[.65,.33],[.70,.31],[.74,.34],[.78,.35],[.86,.37],[.90,.42],[.92,.50],[.92,.61],[.89,.66],[.84,.65],[.79,.62],[.76,.58],[.72,.56],[.68,.53],[.64,.50],[.62,.45]]
@@ -61,7 +61,6 @@
  function insidePoly(x,y,poly){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(((a[1]>y)!==(b[1]>y))&&(x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0]))c=!c;}return c;}
  function inAnimal(x,y){
    const nx=x/w,ny=y/h;
-   // Keep the logo, headline, subtitle and CTA completely untouched.
    const protectedZones=[ [.015,.015,.23,.07], [.25,.045,.75,.305], [.34,.30,.66,.44] ];
    if(protectedZones.some(([x1,y1,x2,y2])=>nx>=x1&&nx<=x2&&ny>=y1&&ny<=y2))return true;
    return masks.some(p=>insidePoly(nx,ny,p));
@@ -82,7 +81,6 @@
      const protectedZones=[ [.015,.015,.23,.07], [.25,.045,.75,.305], [.34,.30,.66,.44] ];
      if(!animal&&protectedZones.some(([x1,y1,x2,y2])=>nx>=x1&&nx<=x2&&ny>=y1&&ny<=y2))continue;
      const dx=cx-mouse.x,dy=cy-mouse.y,dist=Math.hypot(dx,dy);
-     // Cursor clears a square-pixel trail; nearby cells fade back in with a soft stepped edge.
      const influence=clamp((radius-dist)/radius,0,1);
      const wave=(Math.sin(c.seed*23+c.phase+performance.now()*.0007)+1)*.5;
      const base=.10+wave*.10;
@@ -92,19 +90,17 @@
      ctx.globalAlpha=animal?clamp(influence*.95,0,.95):alpha;
      ctx.fillStyle=animal?(animal==='bull'?'#00f5a0':'#ff263d'):(light?'#ffffff':'#000000');
      const jitter=(c.seed-.5)*2.2;ctx.fillRect(c.x+(cell-size)/2+jitter,c.y+(cell-size)/2-jitter,size,size);
-     // A few tiny edge pixels create the blocky traced/erased look.
      if(influence>.22&&c.seed>.66){ctx.globalAlpha=(animal?influence:alpha)*.55;ctx.fillRect(c.x+cell*.72,c.y+cell*.08,cell*.22,cell*.22);}
    }
    ctx.globalAlpha=1;
  }
  function animate(){draw();raf=requestAnimationFrame(animate)}
- stage.addEventListener('pointermove',e=>{const r=stage.getBoundingClientRect();mouse.x=e.clientX-r.left;mouse.y=e.clientY-r.top;if(!raf)animate();});
- stage.addEventListener('pointerleave',()=>{mouse.x=-1000;mouse.y=-1000;if(raf){cancelAnimationFrame(raf);raf=0;}draw();});
+ heroFrame.addEventListener('pointermove',e=>{const r=heroFrame.getBoundingClientRect();mouse.x=e.clientX-r.left;mouse.y=e.clientY-r.top;if(!raf)animate();});
+ heroFrame.addEventListener('pointerleave',()=>{mouse.x=-1000;mouse.y=-1000;if(raf){cancelAnimationFrame(raf);raf=0;}draw();});
  toggle.addEventListener('click',()=>{applyTheme(stage.dataset.theme==='dark'?'light':'dark');draw();});
  window.addEventListener('resize',resize);document.addEventListener('visibilitychange',()=>{if(document.hidden&&raf){cancelAnimationFrame(raf);raf=0;}else if(!document.hidden&&raf===0)animate();});
  resize();
- // Keep the pixel field gently alive only while the pointer is on the hero.
- stage.addEventListener('pointerenter',()=>{if(!raf)animate();});
+ heroFrame.addEventListener('pointerenter',()=>{if(!raf)animate();});
 })();
 </script>
 </body></html>
