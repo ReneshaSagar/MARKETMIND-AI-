@@ -284,30 +284,17 @@ body {
 .theme-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
   border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 6px 11px;
-  background: var(--toggle-bg);
-  color: var(--toggle-fg);
-  font: 500 10.5px/1 'Inter', system-ui;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  color: var(--text-muted);
   cursor: pointer;
   transition: all 0.2s ease;
 }
-.theme-toggle:hover { border-color: var(--border-accent); }
-.toggle-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 8px var(--accent);
-}
-[data-theme="light"] .toggle-dot {
-  background: #111;
-  box-shadow: 0 0 6px rgba(0, 0, 0, 0.3);
-}
+.theme-toggle:hover { color: var(--text-main); border-color: var(--border-accent); }
 
 /* Profile Pill Button in Header */
 .profile-pill {
@@ -1586,11 +1573,6 @@ body {
 
   <!-- Header Right Controls -->
   <div class="header-right">
-    <span class="status-pill" title="Current Operating Mode">
-      <span class="status-dot"></span>
-      <span>OBSERVATION</span>
-    </span>
-
     <button onclick="openProfileModal()" class="profile-pill" type="button" title="User Profile, Bought Holdings & Watchlist" aria-label="Profile and Holdings">
       <i data-lucide="user" style="width:13px;height:13px"></i>
       <span>Holdings</span>
@@ -1600,9 +1582,8 @@ body {
       <i data-lucide="book-open" style="width:14px;height:14px"></i>
     </a>
 
-    <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to light mode">
-      <span class="toggle-dot"></span>
-      <span id="themeLabel">Light</span>
+    <button class="theme-toggle" id="themeToggle" type="button" title="Switch to light mode" aria-label="Switch to light mode">
+      <i data-lucide="sun" style="width:14px;height:14px"></i>
     </button>
   </div>
 </header>
@@ -1792,14 +1773,6 @@ body {
             </div>
           </div>
         </div>
-      </div>
-
-      <div id="activeStagedTradeBanner" class="staged-banner hidden">
-        <div class="staged-left">
-          <span class="staged-side" id="stagedSideText">BUY CANDIDATE</span>
-          <span class="text-main" id="stagedSummaryText">Staged Order: 50 qty @ ₹1520.00</span>
-        </div>
-        <button onclick="openAgentModal('finance')" class="staged-review-btn" type="button">Review &amp; Approve →</button>
       </div>
     </div>
 
@@ -2116,10 +2089,15 @@ function getThemeColors() {
 function applyTheme(theme) {
     const next = theme === "light" ? "light" : "dark";
     document.documentElement.setAttribute("data-theme", next);
-    const label = document.getElementById("themeLabel");
     const toggle = document.getElementById("themeToggle");
-    if (label) label.textContent = next === "dark" ? "Light mode" : "Dark mode";
-    if (toggle) toggle.setAttribute("aria-label", `Switch to ${next === "dark" ? "light" : "dark"} mode`);
+    if (toggle) {
+        toggle.setAttribute("aria-label", `Switch to ${next === "dark" ? "light" : "dark"} mode`);
+        toggle.setAttribute("title", `Switch to ${next === "dark" ? "light" : "dark"} mode`);
+        toggle.innerHTML = next === "dark"
+            ? `<i data-lucide="sun" style="width:14px;height:14px"></i>`
+            : `<i data-lucide="moon" style="width:14px;height:14px"></i>`;
+        if (window.lucide) lucide.createIcons();
+    }
     try { localStorage.setItem("mm_theme", next); } catch (e) {}
 
     if (marketChart) {

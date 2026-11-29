@@ -11,9 +11,9 @@
 .art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center top;user-select:none;-webkit-user-drag:none;transition:opacity .35s ease}
 .art.light{opacity:0}.stage[data-theme="light"] .art.dark{opacity:0}.stage[data-theme="light"] .art.light{opacity:1}
 #pixelField{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
-.theme-toggle{position:absolute;z-index:10;right:clamp(16px,2.2vw,36px);top:clamp(14px,2vh,26px);display:flex;align-items:center;gap:8px;border:1px solid rgba(255,255,255,.17);border-radius:999px;padding:7px 11px;background:rgba(8,12,12,.24);backdrop-filter:blur(12px);color:#fff;font:500 11px/1 ui-sans-serif,system-ui;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;opacity:.75;transition:opacity .2s,border-color .2s,background .2s}
-.theme-toggle:hover,.theme-toggle:focus-visible{opacity:1;border-color:rgba(0,237,131,.65);outline:none}.toggle-dot{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}
-.stage[data-theme="light"] .theme-toggle{background:rgba(255,255,255,.48);border-color:rgba(0,0,0,.16);color:#111}.stage[data-theme="light"] .toggle-dot{background:#111;box-shadow:0 0 8px rgba(0,0,0,.35)}
+.theme-toggle{position:absolute;z-index:10;right:clamp(16px,2.2vw,36px);top:clamp(14px,2vh,26px);display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border:1px solid rgba(255,255,255,.17);border-radius:50%;background:rgba(8,12,12,.35);backdrop-filter:blur(12px);color:#fff;cursor:pointer;opacity:.85;transition:opacity .2s,border-color .2s,background .2s,color .2s}
+.theme-toggle:hover,.theme-toggle:focus-visible{opacity:1;border-color:rgba(0,237,131,.65);outline:none;background:rgba(0,237,131,.1)}
+.stage[data-theme="light"] .theme-toggle{background:rgba(255,255,255,.7);border-color:rgba(0,0,0,.16);color:#111}
 .dashboard-link{position:absolute;z-index:4;left:50%;top:38%;transform:translate(-50%,-50%);width:clamp(160px,20vw,300px);height:clamp(38px,5.2vh,54px);border-radius:999px;display:flex;align-items:center;justify-content:center;gap:12px;background:#00ed83;color:#00160d;text-decoration:none;font:650 clamp(13px,1.4vw,18px)/1 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:-.035em;box-shadow:0 7px 28px rgba(0,237,131,.25);transition:transform .2s ease,box-shadow .2s ease,background .2s ease;cursor:pointer;outline-offset:5px}
 .stage[data-theme="light"] .dashboard-link{box-shadow:0 7px 28px rgba(0,237,131,.35)}
 .dashboard-link:hover{transform:translate(-50%,-50%) scale(1.035);box-shadow:0 9px 34px rgba(0,237,131,.45)}
@@ -28,21 +28,26 @@
   <img class="art dark" src="/static/assets/marketmind-dark.png" alt="MarketMind AI trading scene with a teal bull and red bear" draggable="false">
   <img class="art light" src="/static/assets/marketmind-light.png" alt="MarketMind AI light trading scene with a teal bull and red bear" draggable="false">
   <canvas id="pixelField" aria-hidden="true"></canvas>
-  <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to light mode"><span class="toggle-dot"></span><span id="themeLabel">Light mode</span></button>
+  <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to light mode" title="Switch to light mode">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+  </button>
   <a class="dashboard-link" id="dashboardLink" href="/dashboard" aria-label="Enter Dashboard" title="Enter Dashboard"><span>Enter Dashboard</span><span class="cta-arrow" aria-hidden="true">→</span></a>
 </main>
 <script>
 (()=>{
  const stage=document.getElementById('stage'),canvas=document.getElementById('pixelField'),ctx=canvas.getContext('2d',{alpha:true});
- const toggle=document.getElementById('themeToggle'),label=document.getElementById('themeLabel'),dashboardLink=document.getElementById('dashboardLink');
+ const toggle=document.getElementById('themeToggle'),dashboardLink=document.getElementById('dashboardLink');
+ const sunIcon = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>';
+ const moonIcon = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
  let w=0,h=0,dpr=1,cols=0,rows=0,cells=[],mouse={x:-1000,y:-1000},raf=0;
  const cell=12, radius=150;
  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
  function applyTheme(theme){
    const next=theme==='light'?'light':'dark';
    stage.dataset.theme=next;
-   label.textContent=next==='dark'?'Light mode':'Dark mode';
+   toggle.innerHTML=next==='dark'?sunIcon:moonIcon;
    toggle.setAttribute('aria-label',`Switch to ${next==='dark'?'light':'dark'} mode`);
+   toggle.setAttribute('title',`Switch to ${next==='dark'?'light':'dark'} mode`);
    try{localStorage.setItem('mm_theme',next);}catch(e){}
    positionButton();
  }
