@@ -28,7 +28,8 @@ class AddHoldingRequest(BaseModel):
 
 
 class WatchlistRequest(BaseModel):
-    symbols: List[str] = Field(..., description="List of stock symbols to follow")
+    symbols: Optional[List[str]] = Field(None, description="List of stock symbols to follow")
+    symbol: Optional[str] = Field(None, description="Single stock symbol to append to watchlist")
 
 
 # In-memory user watchlist store (persisted across sessions for default trader)
@@ -221,10 +222,15 @@ async def get_watchlist():
 async def update_watchlist(req: WatchlistRequest):
     """Update the user's customized stock watchlist."""
     global _USER_WATCHLIST
-    cleaned = list(dict.fromkeys([s.strip().upper().replace(" ", "") for s in req.symbols if s.strip()]))
-    if not cleaned:
-        raise HTTPException(status_code=400, detail="Watchlist must contain at least one symbol")
-    _USER_WATCHLIST = cleaned
+    if req.symbols is not None:
+        cleaned = list(dict.fromkeys([s.strip().upper().replace(" ", "") for s in req.symbols if s.strip()]))
+        if not cleaned:
+            raise HTTPException(status_code=400, detail="Watchlist must contain at least one symbol")
+        _USER_WATCHLIST = cleaned
+    elif req.symbol:
+        sym = req.symbol.strip().toUpperCase().replace(" ", "") if hasattr(req.symbol, "toUpperCase") else req.symbol.strip().upper().replace(" ", "")
+        if sym and sym not in _USER_WATCHLIST:
+            _USER_WATCHLIST.append(sym)
     return {"status": "SUCCESS", "watchlist": _USER_WATCHLIST}
 
 
