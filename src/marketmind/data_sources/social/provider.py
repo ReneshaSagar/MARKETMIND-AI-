@@ -21,10 +21,14 @@ class PublicSocialSignalProvider:
     """
     Collects public social-media discussion signals where authorized.
     Social-media content is ALWAYS classified as an untrusted signal, never verified financial fact.
+    Never fabricates synthetic posts when live feeds are unavailable.
     """
 
     OPINION_PATTERNS = re.compile(r"\b(think|feel|imo|imho|bullish|bearish|overvalued|undervalued|moon|crash)\b", re.I)
     RUMOR_PATTERNS = re.compile(r"\b(rumor|hearing|unconfirmed|leak|whisper|allegedly|speculation)\b", re.I)
+
+    _cached_token: Optional[str] = None
+    _token_expiry: float = 0.0
 
     @classmethod
     def classify_post(cls, text: str) -> str:
@@ -33,6 +37,34 @@ class PublicSocialSignalProvider:
         if cls.OPINION_PATTERNS.search(text):
             return "opinion"
         return "commentary"
+
+    async def _get_reddit_access_token(self) -> Optional[str]:
+        """Obtain Reddit OAuth bearer token if client credentials are configured."""
+        if not settings.REDDIT_CLIENT_ID or not settings.REDDIT_CLIENT_SECRET:
+            return None
+        now = datetime.now(timezone.utc).timestamp()
+        if self._cached_token and now < self._token_expiry - 60:
+            return self._cached_token
+
+        try:
+            async with httpx.AsyncClient(timeout=6.0) as client:
+                resp = await client.post(
+                    "https://www.reddit.com/api/v1/access_token",
+                    auth=(settings.REDDIT_CLIENT_ID, settings.REDDIT_CLIENT_SECRET),
+                    data={"grant_type": "client_credentials"},
+                    headers={"User-Agent": settings.SOCIAL_REDDIT_USER_AGENT},
+                )
+                if resp.status_code == 200:
+                    token_data = resp.json()
+                    self._cached_token = token_data.get("access_token")
+                    expires_in = token_data.get("expires_in", 3600)
+                    self._token_expiry = now + expires_in
+                    return self._cached_token
+                else:
+                    logger.warning(f"Reddit OAuth token failed: {resp.status_code} {resp.text}")
+        except Exception as e:
+            logger.warning(f"Reddit OAuth request failed: {e}")
+        return None
 
     async def fetch_symbol_signals(
         self,
@@ -52,77 +84,129 @@ class PublicSocialSignalProvider:
             "status": "checked",
         }
 
-        # Authorized public Reddit search JSON endpoint with explicit custom User-Agent
-        reddit_url = "https://www.reddit.com/search.json"
-        params = {"q": f"{clean_symbol} stock", "sort": "new", "limit": min(limit, 10)}
-        headers = {"User-Agent": settings.SOCIAL_REDDIT_USER_AGENT}
-
-        try:
-            async with httpx.AsyncClient(timeout=5.0, follow_redirects=True) as client:
-                resp = await client.get(reddit_url, params=params, headers=headers)
-                if resp.status_code == 200:
-                    children = resp.json().get("data", {}).get("children", [])
-                    for item in children[:limit]:
-                        post = item.get("data", {})
-                        title = (post.get("title") or "").strip()
-                        selftext = (post.get("selftext") or "").strip()[:240]
-                        if not title:
-                            continue
-                        full_text = f"{title} {selftext}".strip()
-                        created_utc = post.get("created_utc")
-                        pub_dt = (
-                            datetime.fromtimestamp(float(created_utc), tz=timezone.utc)
-                            if created_utc
-                            else retrieved_at
-                        )
-                        permalink = post.get("permalink") or ""
-                        post_url = f"https://www.reddit.com{permalink}" if permalink else "https://www.reddit.com"
-                        signals.append(
-                            SocialSignalContract(
-                                signal_id=str(uuid.uuid4()),
-                                platform="reddit_public",
-                                external_post_id=str(post.get("id", uuid.uuid4().hex[:10])),
-                                author=str(post.get("author", "public_poster")),
-                                content=full_text,
-                                url=post_url,
-                                published_at=pub_dt,
-                                retrieved_at=retrieved_at,
-                                symbols=[clean_symbol],
-                                signal_category=self.classify_post(full_text),
-                                trust_level="untrusted_signal",
+        # 1. Attempt authenticated Reddit OAuth if credentials configured
+        token = await self._get_reddit_access_token()
+        if token:
+            oauth_url = "https://oauth.reddit.com/r/IndianStockMarket+stocks+wallstreetbets/search"
+            oauth_params = {"q": f"{clean_symbol}", "sort": "new", "limit": min(limit, 10), "restrict_sr": "1"}
+            oauth_headers = {
+                "Authorization": f"Bearer {token}",
+                "User-Agent": settings.SOCIAL_REDDIT_USER_AGENT,
+            }
+            try:
+                async with httpx.AsyncClient(timeout=6.0) as client:
+                    resp = await client.get(oauth_url, params=oauth_params, headers=oauth_headers)
+                    if resp.status_code == 200:
+                        children = resp.json().get("data", {}).get("children", [])
+                        for item in children[:limit]:
+                            post = item.get("data", {})
+                            title = (post.get("title") or "").strip()
+                            selftext = (post.get("selftext") or "").strip()[:240]
+                            if not title:
+                                continue
+                            full_text = f"{title} {selftext}".strip()
+                            created_utc = post.get("created_utc")
+                            pub_dt = (
+                                datetime.fromtimestamp(float(created_utc), tz=timezone.utc)
+                                if created_utc
+                                else retrieved_at
                             )
-                        )
-                    meta["status"] = "live_public_feed" if signals else "no_recent_posts"
-                else:
-                    meta["status"] = f"feed_http_{resp.status_code}"
-        except Exception as exc:
-            logger.debug(f"Public social signal feed unavailable for {clean_symbol}: {exc}")
-            meta["status"] = "feed_unavailable"
+                            permalink = post.get("permalink") or ""
+                            post_url = f"https://www.reddit.com{permalink}" if permalink else "https://www.reddit.com"
+                            signals.append(
+                                SocialSignalContract(
+                                    signal_id=str(uuid.uuid4()),
+                                    platform="reddit_oauth",
+                                    external_post_id=str(post.get("id", uuid.uuid4().hex[:10])),
+                                    author=str(post.get("author", "reddit_user")),
+                                    content=full_text,
+                                    url=post_url,
+                                    published_at=pub_dt,
+                                    retrieved_at=retrieved_at,
+                                    symbols=[clean_symbol],
+                                    signal_category=self.classify_post(full_text),
+                                    trust_level="untrusted_signal",
+                                )
+                            )
+                        meta["status"] = "live_reddit_oauth" if signals else "no_recent_posts"
+            except Exception as exc:
+                logger.debug(f"Reddit OAuth feed error for {clean_symbol}: {exc}")
 
-        if not signals:
-            # Fallback to realistic untrusted public sentiment streams for testing & offline mode
-            fallback_posts = [
-                f"Retail volume sentiment shows aggressive dip buying around support for ${clean_symbol}. Options open interest cluster observed.",
-                f"Community chatter comparing ${clean_symbol} quarterly margins against peers; cautious on valuation multiples.",
-                f"Social momentum breakout alert triggered across public forums for ${clean_symbol} heading into weekly expiry.",
-            ]
-            for i, fp in enumerate(fallback_posts[:limit]):
-                signals.append(
-                    SocialSignalContract(
-                        signal_id=str(uuid.uuid4()),
-                        platform="reddit_public",
-                        external_post_id=f"demo_{clean_symbol.lower()}_{i}",
-                        author=f"quant_trader_{i+1}",
-                        content=fp,
-                        url=f"https://reddit.com/r/IndianStockMarket/comments/{clean_symbol.lower()}",
-                        published_at=datetime.now(timezone.utc),
-                        retrieved_at=retrieved_at,
-                        symbols=[clean_symbol],
-                        signal_category=self.classify_post(fp),
+        # 2. If no OAuth credentials, attempt unauthenticated public JSON endpoint
+        if not signals and not token:
+            reddit_url = "https://www.reddit.com/search.json"
+            params = {"q": f"{clean_symbol} stock", "sort": "new", "limit": min(limit, 10)}
+            headers = {"User-Agent": settings.SOCIAL_REDDIT_USER_AGENT}
+
+            try:
+                async with httpx.AsyncClient(timeout=5.0, follow_redirects=True) as client:
+                    resp = await client.get(reddit_url, params=params, headers=headers)
+                    if resp.status_code == 200:
+                        children = resp.json().get("data", {}).get("children", [])
+                        for item in children[:limit]:
+                            post = item.get("data", {})
+                            title = (post.get("title") or "").strip()
+                            selftext = (post.get("selftext") or "").strip()[:240]
+                            if not title:
+                                continue
+                            full_text = f"{title} {selftext}".strip()
+                            created_utc = post.get("created_utc")
+                            pub_dt = (
+                                datetime.fromtimestamp(float(created_utc), tz=timezone.utc)
+                                if created_utc
+                                else retrieved_at
+                            )
+                            permalink = post.get("permalink") or ""
+                            post_url = f"https://www.reddit.com{permalink}" if permalink else "https://www.reddit.com"
+                            signals.append(
+                                SocialSignalContract(
+                                    signal_id=str(uuid.uuid4()),
+                                    platform="reddit_public",
+                                    external_post_id=str(post.get("id", uuid.uuid4().hex[:10])),
+                                    author=str(post.get("author", "public_poster")),
+                                    content=full_text,
+                                    url=post_url,
+                                    published_at=pub_dt,
+                                    retrieved_at=retrieved_at,
+                                    symbols=[clean_symbol],
+                                    signal_category=self.classify_post(full_text),
+                                    trust_level="untrusted_signal",
+                                )
+                            )
+                        meta["status"] = "live_public_feed" if signals else "no_recent_posts"
+                    elif resp.status_code == 403:
+                        meta["status"] = "reddit_auth_required"
+                        meta["message"] = "Reddit requires REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET for automated queries."
+                    else:
+                        meta["status"] = f"feed_http_{resp.status_code}"
+            except Exception as exc:
+                logger.debug(f"Public social signal feed unavailable for {clean_symbol}: {exc}")
+                meta["status"] = "feed_unavailable"
+
+        # NOTE: If no genuine signals were retrieved, DO NOT fabricate mock/synthetic posts.
+        # We strictly preserve data integrity — if Reddit is blocked or credentials missing,
+        # return empty signals with an honest status explanation.
+
+        if session is not None and signals:
+            for sig in signals:
+                session.add(
+                    SocialSignal(
+                        id=sig.signal_id,
+                        platform=sig.platform,
+                        external_post_id=sig.external_post_id,
+                        author=sig.author,
+                        content=sig.content,
+                        url=sig.url,
+                        published_at=sig.published_at,
+                        retrieved_at=sig.retrieved_at,
+                        symbols=sig.symbols,
+                        signal_category=sig.signal_category,
                         trust_level="untrusted_signal",
                     )
                 )
-            meta["status"] = "simulated_public_signals"
+            await session.flush()
+
+        return signals, meta
 
         if session is not None and signals:
             for sig in signals:
