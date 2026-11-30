@@ -2582,11 +2582,18 @@ function changeTimeframe(tf) {
 // =================================================================
 // 1. STOCK-SPECIFIC GRAPH & METRICS
 // =================================================================
+const INDIAN_STOCKS = ["INFY", "RELIANCE", "TCS", "HDFCBANK", "SBIN", "TATAMOTORS", "ICICIBANK", "BHARTIARTL", "LT", "ITC"];
+
+function isUSTicker(symbol) {
+    const s = String(symbol || "").toUpperCase();
+    return !INDIAN_STOCKS.includes(s);
+}
+
 async function loadStockChart(symbol) {
     const symEl = document.getElementById("activeStockSymbol");
     if (symEl) symEl.innerText = symbol;
 
-    const isUS = ["AAPL", "MSFT", "NVDA", "TSLA"].includes(symbol);
+    const isUS = isUSTicker(symbol);
     const exchEl = document.getElementById("activeStockExchange");
     if (exchEl) exchEl.innerText = isUS ? "NASDAQ • USD" : "NSE • INR Cash Equity";
 
@@ -2597,13 +2604,21 @@ async function loadStockChart(symbol) {
             "RELIANCE": "Reliance Industries Limited — Energy & Conglomerate",
             "TCS": "Tata Consultancy Services — IT Services",
             "HDFCBANK": "HDFC Bank Limited — Banking & Financial Services",
-            "AAPL": "Apple Inc. — Consumer Tech & Software (CIK 0000320193)",
-            "MSFT": "Microsoft Corporation — Cloud & Enterprise AI (CIK 0000789019)",
-            "NVDA": "NVIDIA Corporation — AI Compute & Accelerators (CIK 0001045810)",
-            "TSLA": "Tesla Inc. — EV & Autonomous Robotics (CIK 0001318605)"
+            "SBIN": "State Bank of India — Banking & Financial Services",
+            "TATAMOTORS": "Tata Motors Limited — Commercial & Passenger Vehicles",
+            "API": "Agora, Inc. — Real-Time Engagement Platform (NASDAQ: API)",
+            "AAPL": "Apple Inc. — Consumer Tech & Software (NASDAQ: AAPL)",
+            "MSFT": "Microsoft Corporation — Cloud & Enterprise AI (NASDAQ: MSFT)",
+            "NVDA": "NVIDIA Corporation — AI Compute & Accelerators (NASDAQ: NVDA)",
+            "TSLA": "Tesla Inc. — EV & Autonomous Robotics (NASDAQ: TSLA)"
         };
-        nameEl.innerText = names[symbol] || `${symbol} Equity`;
+        nameEl.innerText = names[symbol.toUpperCase()] || `${symbol} Equity`;
     }
+
+    const priceEl = document.getElementById("livePriceText");
+    if (priceEl) priceEl.innerText = `${isUS ? '$' : '₹'}--`;
+    const changeEl = document.getElementById("liveChangeText");
+    if (changeEl) changeEl.innerText = "Loading...";
 
     try {
         const [quoteRes, candleRes, dashRes] = await Promise.all([
@@ -2614,7 +2629,7 @@ async function loadStockChart(symbol) {
 
         if (quoteRes && quoteRes.ok) {
             const q = await quoteRes.json();
-            renderQuoteHeader(q, isUS);
+            renderQuoteHeader(q);
         }
 
         if (candleRes && candleRes.ok) {
@@ -2634,8 +2649,13 @@ async function loadStockChart(symbol) {
     }
 }
 
-function renderQuoteHeader(q, isUS) {
+function renderQuoteHeader(q) {
+    const isUS = (q.exchange === "NASDAQ" || q.exchange === "NYSE" || q.exchange === "US" || isUSTicker(q.symbol));
     const currency = isUS ? "$" : "₹";
+
+    const exchEl = document.getElementById("activeStockExchange");
+    if (exchEl) exchEl.innerText = isUS ? `${q.exchange || 'NASDAQ'} • USD` : "NSE • INR Cash Equity";
+
     const priceEl = document.getElementById("livePriceText");
     if (priceEl) priceEl.innerText = `${currency}${(q.last_price || 0).toFixed(2)}`;
     const changeEl = document.getElementById("liveChangeText");

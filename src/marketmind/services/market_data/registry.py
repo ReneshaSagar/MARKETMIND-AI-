@@ -21,6 +21,15 @@ from marketmind.services.market_data.adapters.angel_one import AngelOneMarketDat
 from marketmind.services.market_data.adapters.finnhub import FinnhubMarketDataProvider
 
 
+KNOWN_INDIAN_SYMBOLS = {
+    "NIFTY 50", "NIFTY BANK", "RELIANCE", "TCS", "INFY", "HDFCBANK", "ICICIBANK",
+    "SBIN", "BHARTIARTL", "TATAMOTORS", "ITC", "LT", "KOTAKBANK", "HINDUNILVR",
+    "AXISBANK", "BAJFINANCE", "MARUTI", "SUNPHARMA", "ASIANPAINT", "TITAN",
+    "ULTRACEMCO", "WIPRO", "POWERGRID", "NTPC", "JSWSTEEL", "TATASTEEL", "M&M",
+    "ADANIENT", "ADANIPORTS", "COALINDIA", "BAJAJFINSV", "ONGC", "NESTLEIND"
+}
+
+
 class MarketDataProviderRegistry:
     """Central registry and intelligent router for market data feeds."""
 
@@ -49,16 +58,20 @@ class MarketDataProviderRegistry:
         return self._providers["SIMULATION"]
 
     async def get_quote(self, symbol: str, exchange: str = "NSE") -> MarketQuoteDTO:
-        clean_sym = symbol.strip().upper()
-        # Direct US tickers to Finnhub if configured
-        if clean_sym in {"AAPL", "MSFT", "NVDA", "TSLA", "GOOGL", "AMZN", "META", "SPY", "QQQ"} or exchange in {"US", "NASDAQ", "NYSE"}:
-            finnhub = self.get_provider("FINNHUB")
-            if finnhub and await finnhub.is_configured():
-                try:
-                    return await finnhub.get_quote(clean_sym, exchange="NASDAQ" if clean_sym in {"AAPL", "MSFT", "NVDA", "TSLA"} else exchange)
-                except Exception as e:
-                    logger.warning(f"Finnhub quote for {clean_sym} failed: {e}. Falling back.")
+        clean_sym = symbol.strip().upper().split(":")[-1].replace("-EQ", "")
+        finnhub = self.get_provider("FINNHUB")
 
+        # 1. If explicit US exchange or not a known Indian symbol, try Finnhub first
+        is_us_candidate = exchange in {"US", "NASDAQ", "NYSE"} or (clean_sym not in KNOWN_INDIAN_SYMBOLS and not clean_sym.endswith(".NS"))
+        if is_us_candidate and finnhub and await finnhub.is_configured():
+            try:
+                quote = await finnhub.get_quote(clean_sym, exchange="NASDAQ" if exchange not in {"NYSE", "AMEX"} else exchange)
+                if quote and quote.last_price > 0:
+                    return quote
+            except Exception as e:
+                logger.debug(f"Finnhub check for {clean_sym} yielded: {e}")
+
+        # 2. Otherwise try active Indian provider (Zerodha / Upstox / Simulation)
         provider = await self.get_active_provider()
         try:
             return await provider.get_quote(symbol, exchange)
@@ -76,16 +89,30 @@ class MarketDataProviderRegistry:
         limit: int = 100,
         exchange: str = "NSE",
     ) -> List[MarketCandleDTO]:
-        clean_sym = symbol.strip().upper()
-        if clean_sym in {"AAPL", "MSFT", "NVDA", "TSLA", "GOOGL", "AMZN", "META", "SPY", "QQQ"} or exchange in {"US", "NASDAQ", "NYSE"}:
-            finnhub = self.get_provider("FINNHUB")
-            if finnhub and await finnhub.is_configured():
-                try:
-                    candles = await finnhub.get_historical_candles(clean_sym, timeframe, limit=limit, exchange="NASDAQ" if clean_sym in {"AAPL", "MSFT", "NVDA", "TSLA"} else exchange)
-                    if candles:
-                        return candles
-                except Exception as e:
-                    logger.warning(f"Finnhub candle query failed: {e}. Falling back.")
+        clean_sym = symbol.strip().upper().split(":")[-1].replace("-EQ", "")
+        finnhub = self.get_provider("FINNHUB")
+
+        is_us_candidate = exchange in {"US", "NASDAQ", "NYSE"} or (clean_sym not in KNOWN_INDIAN_SYMBOLS and not clean_sym.endswith(".NS"))
+        resolved_exchange = "NASDAQ" if is_us_candidate else exchange
+
+        if is_us_candidate and finnhub and await finnhub.is_configured():
+            try:
+                candles = await finnhub.get_historical_candles(clean_sym, timeframe, limit=limit, exchange=resolved_exchange)
+                if candles:
+                    return candles
+            except Exception as e:
+                logger.debug(f"Finnhub candle query failed: {e}. Falling back.")
+
+            # If Finnhub free tier returns no candles, fetch live Finnhub quote to anchor candles around REAL price!
+            try:
+                live_q = await finnhub.get_quote(clean_sym, exchange=resolved_exchange)
+                if live_q and live_q.last_price > 0:
+                    sim = self._providers["SIMULATION"]
+                    return await sim.get_historical_candles(
+                        clean_sym, timeframe=timeframe, limit=limit, exchange=resolved_exchange, base_price=live_q.last_price
+                    )
+            except Exception:
+                pass
 
         provider = await self.get_active_provider()
         try:
@@ -96,7 +123,7 @@ class MarketDataProviderRegistry:
             logger.warning(f"Error fetching candles from {provider.provider_name}: {e}. Using simulation.")
 
         sim = self._providers["SIMULATION"]
-        return await sim.get_historical_candles(symbol, timeframe, limit=limit, exchange=exchange)
+        return await sim.get_historical_candles(symbol, timeframe=timeframe, limit=limit, exchange=exchange)
 
     async def get_indices(self) -> List[MarketIndexDTO]:
         provider = await self.get_active_provider()
