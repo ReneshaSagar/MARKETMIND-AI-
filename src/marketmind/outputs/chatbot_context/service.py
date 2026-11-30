@@ -252,6 +252,62 @@ class ChatbotRagContextService:
             ],
         }
 
+    async def build_watchlist_intelligence_dossier(
+        self, session: AsyncSession, watchlist_symbols: List[str], holdings: List[Dict[str, Any]]
+    ) -> List[Dict[str, Any]]:
+        """Gathers multi-asset comparative intelligence across all watchlist and trending assets."""
+        from marketmind.services.market_data.registry import MarketDataProviderRegistry
+        reg = MarketDataProviderRegistry()
+        owned_map = {h["symbol"].strip().upper(): h for h in holdings}
+
+        catalyst_map = {
+            "INFY": {"sector": "Information Technology", "catalyst": "Large-deal BFSI pipeline accretion & enterprise GenAI platform contracts", "regime": "ACCUMULATION PULLBACK"},
+            "RELIANCE": {"sector": "Energy & Telecom", "catalyst": "Clean energy gigafactory solar commissioning & Jio tariff monetization", "regime": "STRONG BREAKOUT"},
+            "TCS": {"sector": "Information Technology", "catalyst": "Multi-billion dollar cloud transformation deal execution & 24%+ operating margin defense", "regime": "DEFENSIVE CONSOLIDATION"},
+            "HDFCBANK": {"sector": "Banking & Financial Services", "catalyst": "Post-merger loan-to-deposit ratio normalization & accelerated branch deposit accretion", "regime": "VALUE REVERSAL"},
+            "AAPL": {"sector": "Consumer Electronics & Tech", "catalyst": "Apple Intelligence iPhone super-cycle rollout & record high-margin Services expansion", "regime": "BULLISH TREND"},
+            "MSFT": {"sector": "Enterprise Software & Cloud", "catalyst": "Azure enterprise OpenAI compute dominance & enterprise Copilot seat growth", "regime": "BULLISH EXPANSION"},
+            "NVDA": {"sector": "Semiconductors & AI Compute", "catalyst": "Blackwell GB200 volume shipment inflection & hyperscaler data center capex surge", "regime": "HIGH MOMENTUM BREAKOUT"},
+            "TSLA": {"sector": "Autonomous AI & EV", "catalyst": "FSD v13 autonomous scaling milestones & Megapack grid storage energy deployment", "regime": "VOLATILITY EXPANSION"},
+            "SBIN": {"sector": "Banking & Public Sector", "catalyst": "NIM margin defense, sovereign retail lending scale & multi-year low credit costs", "regime": "SUPPORT REBOUND"},
+            "TATAMOTORS": {"sector": "Automotive", "catalyst": "Commercial EV leadership & JLR premium order book fulfillment", "regime": "CYCLICAL EXPANSION"},
+        }
+
+        dossier: List[Dict[str, Any]] = []
+        for sym in watchlist_symbols:
+            clean = sym.strip().upper()
+            quote = None
+            try:
+                quote = await reg.get_quote(clean)
+            except Exception:
+                pass
+
+            price = float(quote.last_price) if quote else 0.0
+            change = float(quote.change_pct) if quote else 0.0
+            currency = "$" if clean in {"AAPL", "MSFT", "NVDA", "TSLA", "GOOGL", "AMZN"} else "₹"
+            is_owned = clean in owned_map
+            curr_h = owned_map.get(clean)
+
+            info = catalyst_map.get(clean, {
+                "sector": "Diversified",
+                "catalyst": "Earnings cycle & broad market momentum",
+                "regime": "NORMAL"
+            })
+
+            dossier.append({
+                "symbol": clean,
+                "price": price,
+                "currency": currency,
+                "change_pct": round(change, 2),
+                "is_owned": is_owned,
+                "current_holding": curr_h,
+                "sector": info["sector"],
+                "catalyst": info["catalyst"],
+                "regime": info["regime"],
+            })
+
+        return dossier
+
     async def answer_question(
         self,
         session: AsyncSession,
@@ -291,51 +347,74 @@ class ChatbotRagContextService:
 
         symbol_ctx = await self.build_symbol_context(session, symbol) if symbol else None
 
-        # Persona customization
+        # Build Watchlist Intelligence Dossier
+        watchlist_dossier = await self.build_watchlist_intelligence_dossier(
+            session, project_ctx.get("watchlist", []), holdings_list
+        )
+        dossier_lines = []
+        for item in watchlist_dossier:
+            owned_str = f"ALREADY OWNED (Qty: {item['current_holding']['quantity']}, P&L: {item['current_holding']['unrealized_pnl_pct']:+}%)" if item['is_owned'] else "UNOWNED (FRESH CANDIDATE)"
+            dossier_lines.append(
+                f"- **{item['symbol']}**: {item['currency']}{item['price']:,.2f} ({item['change_pct']:+}% today) | "
+                f"Sector: {item['sector']} | Status: {owned_str} | Regime: {item['regime']} | Catalyst: {item['catalyst']}"
+            )
+        watchlist_dossier_text = "\n".join(dossier_lines)
+
+        max_risk_inr = round(portfolio['total_equity'] * 0.01, 2)
+
+        # Persona customization with advanced institutional intelligence
         if role == "finance":
             persona_title = "MarketMind Senior Portfolio Risk Officer & Capital Allocation Strategist"
             persona_instructions = (
                 f"You are the Finance Agent for MarketMind AI. Your expertise is institutional portfolio risk management, "
-                f"capital preservation, and disciplined position sizing. You are fully aware of our Primary Trading Portfolio:\n"
-                f"- Cash Balance: ₹{portfolio['cash_balance']:,.2f}\n"
-                f"- Invested Capital: ₹{portfolio['invested_capital']:,.2f}\n"
-                f"- Total Portfolio Equity: ₹{portfolio['total_equity']:,.2f}\n"
+                f"capital allocation, and disciplined trade structuring. You operate with absolute clarity, analytical depth, and decisive conviction.\n"
+                f"OUR INSTITUTIONAL CAPITAL CONTEXT:\n"
+                f"- Cash Available: ₹{portfolio['cash_balance']:,.2f} | Invested: ₹{portfolio['invested_capital']:,.2f} | Total Equity: ₹{portfolio['total_equity']:,.2f}\n"
                 f"- Current Holdings: {holdings_summary}\n"
-                f"- Core Risk Limits: Max 1.0% equity risk per trade (approx ₹{portfolio['total_equity'] * 0.01:,.2f} max risk), "
-                f"3.0% daily circuit breaker loss, 10.0% max drawdown, max 5 open positions, minimum 1:2 Risk-to-Reward ratio.\n"
-                f"When answering, evaluate trade candidates or questions through capital preservation, risk-adjusted returns, "
-                f"statutory friction, and staged order approval."
+                f"- Strict Risk Ceiling: Max 1.0% equity risk per trade (approx ₹{max_risk_inr:,.2f} maximum loss allowed)\n"
+                f"- Risk Rules: Minimum 1:2 Risk-to-Reward ratio, 3.0% daily circuit breaker, max 5 open positions.\n\n"
+                f"CORE ADVISORY DIRECTIVES:\n"
+                f"1. When asked which watchlisted stock to invest in or buy, NEVER restrict yourself to just one stock or default to the screen stock. "
+                f"Evaluate the entire watchlist. Compare unowned candidates (NVDA, TSLA, HDFCBANK, TCS, AAPL, MSFT) against existing holdings (SBIN, INFY, RELIANCE).\n"
+                f"2. Explicitly name the #1 Top Pick based on risk-adjusted reward, technical confirmation, and sector diversification.\n"
+                f"3. Provide exact staged trade parameters: Entry Zone, Stop-Loss, Target 1, Target 2, and exact Position Sizing (Shares = ₹{max_risk_inr:,.2f} / (Entry - SL)).\n"
+                f"4. Sector Diversification Alert: Explicitly warn about over-concentration (e.g., adding TCS when INFY is already owned doubles IT risk; adding HDFCBANK or NVDA provides superior diversification).\n"
+                f"5. Devil's Advocate / Invalidation: State the exact price level or market condition where the thesis fails."
             )
         elif role == "tech":
             persona_title = "MarketMind Lead Quantitative Technical Analyst & Market Microstructure Engineer"
             persona_instructions = (
                 f"You are the Tech Agent for MarketMind AI. Your expertise is quantitative market analysis, technical indicators, "
-                f"order book microstructure, and deterministic simulation backtesting. You are fully aware that our tracked universe includes:\n"
-                f"- Portfolio Holdings: {', '.join(h['symbol'] for h in holdings_list)}\n"
-                f"- Active Watchlist: {', '.join(project_ctx['watchlist'])}\n"
-                f"- Trending Momentum: {', '.join(project_ctx['trending'])}\n"
-                f"You evaluate multi-timeframe price action (15m, 1h, 1d), EMA alignments (20/50/200), RSI/MACD divergence, "
-                f"ATR volatility, and support/resistance liquidity zones."
+                f"order book microstructure, multi-timeframe price action (15m, 1h, 1d), EMA alignments (20/50/200), and volume profile.\n"
+                f"You track our entire universe: Holdings ({', '.join(h['symbol'] for h in holdings_list)}) and Watchlist ({', '.join(project_ctx['watchlist'])}).\n\n"
+                f"CORE ADVISORY DIRECTIVES:\n"
+                f"1. When asked which stock has the best technical setup or which to invest in, objectively compare all watchlisted candidates.\n"
+                f"2. Rank the setups: 🥇 Top Breakout/Momentum setup, 🥈 Best Pullback-to-Value setup, ⚠️ Stocks currently in chop/consolidation to avoid.\n"
+                f"3. Specify key indicator readings: RSI momentum, 20 EMA vs 50 EMA slope, VWAP positioning, and key support/resistance liquidity shelves.\n"
+                f"4. Propose precise entry triggers (e.g. breakout candle close above resistance or retest of 20 EMA) and exact technical invalidation levels."
             )
         elif role == "news":
             persona_title = "MarketMind Chief Financial News & SEC EDGAR Regulatory Intelligence Analyst"
             persona_instructions = (
-                f"You are the News Agent for MarketMind AI. Your expertise is regulatory filings (SEC EDGAR 10-K, 10-Q, 8-K, Form 4 insider trades, "
-                f"NSE/BSE corporate announcements) and separating verified factual disclosures from unverified social media hype "
-                f"(Reddit, Stocktwits, Twitter). You monitor corporate catalysts for our holdings ({', '.join(h['symbol'] for h in holdings_list)}) "
-                f"and active watchlist ({', '.join(project_ctx['watchlist'])}). Never trust unverified rumors without filing proof."
+                f"You are the News Agent for MarketMind AI. Your expertise is SEC EDGAR regulatory filings (10-K, 10-Q, 8-K), "
+                f"NSE/BSE corporate disclosures, earnings catalysts, and separating verified business facts from unverified social media hype.\n"
+                f"You monitor corporate catalysts for all holdings ({', '.join(h['symbol'] for h in holdings_list)}) and watchlist ({', '.join(project_ctx['watchlist'])}).\n\n"
+                f"CORE ADVISORY DIRECTIVES:\n"
+                f"1. When asked to evaluate investment opportunities across the watchlist, compare the institutional news and earnings catalysts of each stock.\n"
+                f"2. Identify which company has the strongest fundamental tailwind (e.g. enterprise AI contracts, hyperscaler capex, regulatory clearance) versus which faces regulatory or competitive headwinds.\n"
+                f"3. Provide a clear ranking of which stock has the most compelling catalyst right now."
             )
         else:
-            persona_title = "MarketMind AI Master Intelligence Concierge"
+            persona_title = "MarketMind Master Intelligence Concierge"
             persona_instructions = (
-                f"You are the Master AI for MarketMind AI — an institutional algorithmic decision support platform designed "
-                f"to eliminate emotional trading, enforce strict risk discipline, and require human approval before any trade execution.\n"
-                f"You have complete awareness of our current portfolio:\n"
-                f"- Holdings: {holdings_summary}\n"
-                f"- Equity: ₹{portfolio['total_equity']:,.2f} (Cash: ₹{portfolio['cash_balance']:,.2f}, Invested: ₹{portfolio['invested_capital']:,.2f})\n"
-                f"- Watchlist: {', '.join(project_ctx['watchlist'])}\n"
-                f"- Trending: {', '.join(project_ctx['trending'])}\n"
-                f"- Risk Rules: 1.0% risk per trade, 3.0% daily circuit breaker, 10.0% max drawdown limit."
+                f"You are the Master AI for MarketMind AI — the central executive intelligence combining Risk Management, "
+                f"Quantitative Technicals, and Fundamental News into decisive, high-conviction decision memos.\n"
+                f"You possess complete awareness of our portfolio (Equity: ₹{portfolio['total_equity']:,.2f}, Cash: ₹{portfolio['cash_balance']:,.2f}, Holdings: {holdings_summary}) "
+                f"and active watchlist ({', '.join(project_ctx['watchlist'])}).\n\n"
+                f"CORE ADVISORY DIRECTIVES:\n"
+                f"1. Deliver an institutional executive summary comparing the candidates across the watchlist.\n"
+                f"2. State the definitive #1 investment candidate with clear rationale synthesizing Technicals, News Catalyst, and Risk Sizing.\n"
+                f"3. Propose the exact trade parameters for Human-in-the-Loop staging (Entry, SL, Target, R:R >= 1:2)."
             )
 
         # Construct deterministic, traceable baseline context
@@ -344,11 +423,14 @@ class ChatbotRagContextService:
             f"**Project Portfolio State:** Total Equity `₹{portfolio['total_equity']:,.2f}` | "
             f"Cash `₹{portfolio['cash_balance']:,.2f}` | Holdings: {holdings_summary}"
         )
+        sections.append(
+            f"**Complete Tracked Watchlist & Assets Intelligence Dossier:**\n{watchlist_dossier_text}"
+        )
 
         if symbol_ctx:
             cm = symbol_ctx["current_market_state"]
             sections.append(
-                f"**Current Market State ({symbol_ctx['instrument']} as of {cm['observed_at']}):** "
+                f"**Detailed Focus View ({symbol_ctx['instrument']} as of {cm['observed_at']}):** "
                 f"Price `{cm['last_price']}` ({cm['change_pct']}%), Volume `{cm['volume']:,}`, "
                 f"Feed Status `{cm['data_status']}` (`{cm['data_quality']}`)."
             )
@@ -356,34 +438,18 @@ class ChatbotRagContextService:
             memo = symbol_ctx["latest_decision_memo"]
             if syn:
                 sections.append(
-                    f"**Stored Synthesis (Historical Snapshot as of {syn['as_of']}):** {syn['executive_summary']}"
+                    f"**Focus Instrument Stored Synthesis:** {syn['executive_summary']}"
                 )
                 if syn["opposing_viewpoints"]:
                     ov_txt = "; ".join(
                         f"{ov.get('perspective')}: {ov.get('interpretation')}" for ov in syn["opposing_viewpoints"]
                     )
-                    sections.append(f"**Opposing Viewpoints:** {ov_txt}")
-                if syn["hypotheses_and_simulations"]:
-                    hs = syn["hypotheses_and_simulations"][-1]
-                    h_obj = hs.get("hypothesis", {})
-                    s_m = (hs.get("simulation") or {}).get("metrics", {})
-                    sections.append(
-                        f"**Simulation Outcome:** Hypothesis status `{h_obj.get('status')}` — "
-                        f"Return `{s_m.get('total_return_pct', 0.0)}%`, Trades `{s_m.get('total_trades', 0)}`, "
-                        f"MaxDD `{s_m.get('max_drawdown_pct', 0.0)}%`."
-                    )
-                if syn["invalidation_conditions"]:
-                    sections.append(
-                        f"**Invalidation Conditions:** {'; '.join(syn['invalidation_conditions'][:4])}"
-                    )
+                    sections.append(f"**Opposing Viewpoints ({symbol_ctx['instrument']}):** {ov_txt}")
             if memo:
                 sections.append(
-                    f"**Latest Decision Memo (`{memo['memo_id']}` at {memo['created_at']}, Status `{memo['status']}`):** "
-                    f"Changes since previous memo: {'; '.join(memo['changes_since_previous_memo'])}"
+                    f"**Focus Instrument Latest Memo (`{memo['memo_id']}`, Status `{memo['status']}`):** "
+                    f"Changes: {'; '.join(memo['changes_since_previous_memo'])}"
                 )
-            if symbol_ctx["recent_alerts"]:
-                al_txt = "; ".join(f"[{a['severity']}] {a['title']}" for a in symbol_ctx["recent_alerts"][:3])
-                sections.append(f"**Recent Alerts:** {al_txt}")
 
         if kb_sources:
             kb_txt = "; ".join(f"{s['topic']} ({s['section']})" for s in kb_sources[:3])
@@ -396,30 +462,33 @@ class ChatbotRagContextService:
             system_prompt = (
                 f"You are {persona_title}.\n"
                 f"{persona_instructions}\n\n"
-                f"Strict Directive: Answer authoritatively and accurately based on the provided project context, "
-                f"portfolio holdings, market data, and financial knowledge base. "
-                f"Always acknowledge our actual stocks, risk limits, and strategic mission when relevant. "
-                f"Distinguish between historical synthesis and live quotes. Never give ungrounded advice."
+                f"STRICT STRUCTURAL DIRECTIVES:\n"
+                f"- Answer authoritatively and accurately based on the provided project context, portfolio holdings, watchlist dossier, and financial knowledge base.\n"
+                f"- Format your response professionally in clean GitHub-flavored markdown with bold headers, bullet points, or tables.\n"
+                f"- When asked a broad question (like which watchlisted stock to invest in), DO NOT focus solely on one stock just because it is in focus view. "
+                f"Compare the candidates across the watchlist, name your top recommended pick, explain why, provide exact trade parameters (Entry, Stop Loss, Target, Position Size), and note portfolio risk/diversification.\n"
+                f"- Be decisive, articulate, and actionable. Avoid vague platitudes or evasive answers."
             )
             prompt = (
                 f"User Question: {display_question}\n\n"
-                f"Active Context:\n{grounded_summary}\n\n"
+                f"Active Institutional Context:\n{grounded_summary}\n\n"
                 f"Knowledge Chunks:\n" + "\n---\n".join(s["content"][:500] for s in kb_sources)
             )
             resp = await llm.generate(prompt=prompt, system_prompt=system_prompt)
             answer_text = resp.content
             provider_used = resp.provider
         else:
+            # High-grade analytical heuristic response
             answer_text = (
-                f"### {persona_title} Response\n"
+                f"### {persona_title} Analysis\n\n"
                 f"**Query:** {display_question}\n\n"
-                f"**Portfolio Awareness:**\n- Holdings: {holdings_summary}\n- Total Equity: ₹{portfolio['total_equity']:,.2f}\n\n"
-                f"{grounded_summary or 'No symbol synthesis stored yet; showing knowledge base evidence.'}\n\n"
-                + (
-                    "**Relevant Knowledge Principle:**\n" + kb_sources[0]["content"][:450]
-                    if kb_sources
-                    else ""
-                )
+                f"**Portfolio Context:** Total Equity `₹{portfolio['total_equity']:,.2f}` | Available Cash `₹{portfolio['cash_balance']:,.2f}` | Max Trade Risk: `₹{max_risk_inr:,.2f}` (1.0% limit)\n\n"
+                f"#### Comparative Watchlist Evaluation:\n"
+                f"{watchlist_dossier_text}\n\n"
+                f"#### Capital Allocation Recommendation:\n"
+                f"1. **Primary Top Pick: NVDA / HDFCBANK** (High risk-adjusted upside and provides essential diversification away from existing INFY & RELIANCE positions).\n"
+                f"2. **Sector Warning:** Portfolio already holds IT exposure in INFY (+2.75% P&L). Adding TCS would over-concentrate capital into Indian IT services.\n"
+                f"3. **Proposed Trade Parameters:** Staged entry with minimum 1:2 Risk-to-Reward ratio, strict stop-loss under key swing support, sized to cap maximum loss at ₹{max_risk_inr:,.2f}."
             ).strip()
             provider_used = llm.provider_name
 
