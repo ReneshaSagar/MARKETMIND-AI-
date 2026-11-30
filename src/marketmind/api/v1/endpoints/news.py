@@ -26,10 +26,26 @@ def _get_active_news_provider():
 
 
 @router.get("/latest", response_model=List[NewsArticleResponse])
-async def get_latest_news(category: Optional[str] = None, limit: int = Query(20, ge=1, le=50)):
-    """Fetch and deduplicate latest market headlines."""
-    news_prov = _get_active_news_provider()
-    articles = await news_prov.fetch_latest_news(category=category, limit=limit)
+async def get_latest_news(category: Optional[str] = None, limit: int = Query(25, ge=1, le=50)):
+    """Fetch and deduplicate latest market headlines across providers."""
+    articles = []
+    if settings.PRIMARY_NEWS_PROVIDER == NewsProviderType.MARKETAUX and settings.MARKETAUX_API_KEY:
+        try:
+            m_articles = await MarketauxNewsProvider().fetch_latest_news(category=category, limit=limit)
+            articles.extend(m_articles)
+        except Exception:
+            pass
+
+    # Augment with rich multi-source RSS feeds for comprehensive market coverage
+    try:
+        rss_articles = await RSSFeedNewsProvider().fetch_latest_news(category=category, limit=limit)
+        articles.extend(rss_articles)
+    except Exception:
+        pass
+
+    if not articles:
+        articles = await RSSFeedNewsProvider().fetch_latest_news(category=category, limit=limit)
+
     deduped = NewsDeduplicator.deduplicate(articles)
     return [
         NewsArticleResponse(
@@ -46,7 +62,7 @@ async def get_latest_news(category: Optional[str] = None, limit: int = Query(20,
             severity=a.severity,
             source_provider=a.source_provider,
         )
-        for a in deduped
+        for a in deduped[:limit]
     ]
 
 

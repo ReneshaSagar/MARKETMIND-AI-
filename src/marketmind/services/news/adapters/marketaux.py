@@ -51,6 +51,10 @@ class MarketauxNewsProvider(NewsProvider):
                 data = response.json().get("data", [])
                 articles: List[NewsArticleDTO] = []
                 for item in data:
+                    entities_raw = item.get("entities", [])
+                    syms = [str(e.get("symbol")).upper() for e in entities_raw if e.get("symbol")]
+                    ents = [str(e.get("name")) for e in entities_raw if e.get("name")]
+                    sent_score = float(entities_raw[0].get("sentiment_score", 0.0) if entities_raw and entities_raw[0].get("sentiment_score") is not None else 0.0)
                     articles.append(NewsArticleDTO(
                         headline=item.get("title", ""),
                         summary=item.get("description", ""),
@@ -58,7 +62,9 @@ class MarketauxNewsProvider(NewsProvider):
                         url=item.get("url", ""),
                         published_at=self._parse_ts(item.get("published_at")),
                         category=category or "GENERAL",
-                        sentiment_score=float(item.get("entities", [{}])[0].get("sentiment_score", 0.0) if item.get("entities") else 0.0),
+                        entities=ents,
+                        symbols=syms if syms else ["MARKET"],
+                        sentiment_score=sent_score,
                         source_provider=self.provider_name,
                     ))
                 return articles

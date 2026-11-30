@@ -725,6 +725,77 @@ body {
   border-color: var(--border-accent);
   font-weight: 600;
 }
+.tab-pill-count {
+  display: inline-block;
+  padding: 1px 5px;
+  margin-left: 3px;
+  border-radius: 999px;
+  background: var(--white-soft);
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.source-tab.active .tab-pill-count {
+  background: rgba(0, 237, 131, 0.2);
+  color: var(--accent);
+}
+
+.news-stats-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: var(--white-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.news-stat-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.news-stat-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+  text-transform: uppercase;
+}
+.news-stat-sub {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+.news-stat-pills {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.sentiment-pill {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+}
+.sentiment-pill.bull {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border-accent);
+}
+.sentiment-pill.bear {
+  background: var(--red-soft);
+  color: var(--red);
+  border: 1px solid var(--border-red);
+}
+.sentiment-pill.sec {
+  background: var(--white-soft);
+  color: var(--text-main);
+  border: 1px solid var(--border-strong);
+}
 
 .sources-list {
   display: flex;
@@ -1604,11 +1675,25 @@ body {
         <span id="sourcesCountBadge" class="count-badge">All Stocks</span>
       </div>
 
+      <!-- News Category Tabs -->
       <div class="source-tabs" role="tablist">
-        <button onclick="switchSourceTab('all')" id="srcTab-all" class="source-tab active" type="button">All Feeds</button>
-        <button onclick="switchSourceTab('sec')" id="srcTab-sec" class="source-tab" type="button">SEC EDGAR</button>
-        <button onclick="switchSourceTab('news')" id="srcTab-news" class="source-tab" type="button">Market News</button>
-        <button onclick="switchSourceTab('social')" id="srcTab-social" class="source-tab" type="button">Social Signals</button>
+        <button onclick="switchSourceTab('all')" id="srcTab-all" class="source-tab active" type="button">All <span class="tab-pill-count" id="newsBadge-all">--</span></button>
+        <button onclick="switchSourceTab('owned')" id="srcTab-owned" class="source-tab" type="button">Owned <span class="tab-pill-count" id="newsBadge-owned">--</span></button>
+        <button onclick="switchSourceTab('watchlisted')" id="srcTab-watchlisted" class="source-tab" type="button">Watchlisted <span class="tab-pill-count" id="newsBadge-watchlisted">--</span></button>
+        <button onclick="switchSourceTab('trending')" id="srcTab-trending" class="source-tab" type="button">Trending <span class="tab-pill-count" id="newsBadge-trending">--</span></button>
+      </div>
+
+      <!-- Live Category Stats Bar -->
+      <div id="newsStatsBar" class="news-stats-bar">
+        <div class="news-stat-col">
+          <span class="news-stat-title" id="statCategoryTitle">ALL INTEL</span>
+          <span class="news-stat-sub" id="statCategorySub">All market assets • Loading...</span>
+        </div>
+        <div class="news-stat-pills">
+          <span class="sentiment-pill bull" id="statBullPill">▲ -- Bull</span>
+          <span class="sentiment-pill bear" id="statBearPill">▼ -- Bear</span>
+          <span class="sentiment-pill sec" id="statSecPill">-- SEC</span>
+        </div>
       </div>
 
       <div id="sourcesFeedContainer" class="sources-list">
@@ -2159,6 +2244,8 @@ async function loadProfileData() {
     }
     renderTickerChips();
     updateProfileBadges();
+    if (typeof updateCategoryStatsBar === 'function') updateCategoryStatsBar();
+    if (typeof renderSourcesFeed === 'function') renderSourcesFeed();
 }
 
 function setFilter(filterType) {
@@ -2456,6 +2543,8 @@ async function removeWatchlistSymbol(sym) {
     renderWatchlistTags();
     renderTickerChips();
     updateProfileBadges();
+    if (typeof updateCategoryStatsBar === 'function') updateCategoryStatsBar();
+    if (typeof renderSourcesFeed === 'function') renderSourcesFeed();
 }
 
 function renderTrendingCards() {
@@ -2537,6 +2626,7 @@ async function loadStockChart(symbol) {
             const dash = await dashRes.json();
             lastDashboardData = dash;
             renderChartStats(dash);
+            loadMarketWideHighlights();
         }
 
     } catch (err) {
@@ -2557,77 +2647,316 @@ function renderQuoteHeader(q, isUS) {
 }
 
 function renderChartStats(dash) {
-    const indicators = dash.indicators || {};
-    const regime = dash.regime_snapshot || {};
+    const indicators = (dash.quants_tech_findings && dash.quants_tech_findings.indicator_values)
+        ? dash.quants_tech_findings.indicator_values
+        : (dash.indicators || {});
+
+    let regimeName = "NORMAL";
+    if (dash.market_status && dash.market_status.current_regime) {
+        regimeName = dash.market_status.current_regime;
+    } else if (dash.regime_snapshot && dash.regime_snapshot.regime) {
+        regimeName = dash.regime_snapshot.regime;
+    }
 
     const rsiEl = document.getElementById("chartRSI");
-    if (rsiEl) rsiEl.innerText = indicators.rsi_14 ? indicators.rsi_14.toFixed(1) : "48.2";
-    const macdEl = document.getElementById("chartMACD");
-    if (macdEl) macdEl.innerText = indicators.macd ? `${indicators.macd.toFixed(1)} / ${indicators.macd_signal?.toFixed(1)}` : "1.2 / 0.8";
-    const adxEl = document.getElementById("chartADX");
-    if (adxEl) adxEl.innerText = indicators.adx_14 ? indicators.adx_14.toFixed(1) : "24.5";
-    const qualEl = document.getElementById("chartQuality");
-    if (qualEl) qualEl.innerText = dash.data_quality ? dash.data_quality.toUpperCase() : "VERIFIED";
+    if (rsiEl) rsiEl.innerText = (indicators.rsi_14 !== undefined && indicators.rsi_14 !== null) ? indicators.rsi_14.toFixed(1) : "--";
 
-    const regText = regime.regime ? regime.regime.toUpperCase().replace(/_/g, ' ') : "NORMAL";
+    const macdEl = document.getElementById("chartMACD");
+    if (macdEl) {
+        const m = (indicators.macd !== undefined && indicators.macd !== null) ? indicators.macd.toFixed(1) : "0.0";
+        const s = (indicators.macd_signal !== undefined && indicators.macd_signal !== null) ? indicators.macd_signal.toFixed(1) : "0.0";
+        macdEl.innerText = `${m} / ${s}`;
+    }
+
+    const adxEl = document.getElementById("chartADX");
+    if (adxEl) adxEl.innerText = (indicators.adx_14 !== undefined && indicators.adx_14 !== null) ? indicators.adx_14.toFixed(1) : "--";
+
+    const qualEl = document.getElementById("chartQuality");
+    if (qualEl) {
+        const q = dash.market_status?.data_quality || dash.data_quality || "VERIFIED";
+        qualEl.innerText = String(q).toUpperCase();
+    }
+
     const regBadge = document.getElementById("activeRegimeBadge");
-    if (regBadge) regBadge.innerText = regText;
+    if (regBadge) regBadge.innerText = regimeName.toUpperCase().replace(/_/g, ' ');
 }
 
 // =================================================================
 // 2. MARKET-WIDE SOURCES & THINGS TO CHECK
 // =================================================================
+function getCategorySymbols(cat) {
+    if (cat === "owned") {
+        return (userHoldings && userHoldings.length)
+            ? userHoldings.map(h => String(h.symbol).toUpperCase())
+            : ["SBIN", "INFY", "RELIANCE"];
+    }
+    if (cat === "watchlisted") {
+        return (userWatchlist && userWatchlist.length)
+            ? userWatchlist.map(s => String(s).toUpperCase())
+            : ["INFY", "RELIANCE", "TCS", "HDFCBANK", "AAPL", "MSFT", "NVDA", "TSLA"];
+    }
+    if (cat === "trending") {
+        return (trendingStocks && trendingStocks.length)
+            ? trendingStocks.map(t => String(t.symbol).toUpperCase())
+            : ["NVDA", "TSLA", "HDFCBANK", "TCS", "TATAMOTORS", "RELIANCE"];
+    }
+    return [];
+}
+
+function itemMatchesCategory(item, cat) {
+    if (cat === "all") return true;
+    const catSymbols = getCategorySymbols(cat);
+    if (!catSymbols.length) return false;
+
+    // Check direct symbol
+    const itemSym = String(item.symbol || '').toUpperCase();
+    if (catSymbols.includes(itemSym)) return true;
+
+    // Check symbols array
+    if (Array.isArray(item.symbols)) {
+        for (const s of item.symbols) {
+            if (catSymbols.includes(String(s).toUpperCase())) return true;
+        }
+    }
+
+    // Check title/summary for symbol or company names
+    const text = ((item.title || '') + ' ' + (item.summary || '')).toUpperCase();
+    for (const sym of catSymbols) {
+        const regex = new RegExp(`\\b${sym}\\b`, 'i');
+        if (regex.test(text)) return true;
+    }
+
+    const companyKeywords = {
+        "SBIN": ["STATE BANK", "SBI"],
+        "INFY": ["INFOSYS"],
+        "RELIANCE": ["RELIANCE", "RIL", "JIO"],
+        "TCS": ["TATA CONSULTANCY", "TCS"],
+        "HDFCBANK": ["HDFC BANK", "HDFC"],
+        "TATAMOTORS": ["TATA MOTORS", "JLR"],
+        "AAPL": ["APPLE", "IPHONE"],
+        "NVDA": ["NVIDIA", "BLACKWELL"],
+        "TSLA": ["TESLA", "ELON MUSK"],
+        "MSFT": ["MICROSOFT", "AZURE"]
+    };
+
+    for (const sym of catSymbols) {
+        const keywords = companyKeywords[sym];
+        if (keywords) {
+            for (const kw of keywords) {
+                if (text.includes(kw)) return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+function getItemsForCategory(cat) {
+    return allMarketSources.filter(item => itemMatchesCategory(item, cat));
+}
+
+function updateCategoryStatsBar() {
+    // 1. Update tab count badges for all tabs
+    const categories = ['all', 'owned', 'watchlisted', 'trending'];
+    categories.forEach(cat => {
+        const badge = document.getElementById(`newsBadge-${cat}`);
+        if (badge) {
+            badge.innerText = getItemsForCategory(cat).length;
+        }
+    });
+
+    // 2. Compute stats for active category
+    const activeItems = getItemsForCategory(currentSourceFilter);
+    const total = activeItems.length;
+    let bullCount = 0;
+    let bearCount = 0;
+    let secCount = 0;
+
+    activeItems.forEach(item => {
+        if (item.sentiment_label === 'BULLISH' || (item.sentiment_score && item.sentiment_score > 0.05)) {
+            bullCount++;
+        } else if (item.sentiment_label === 'BEARISH' || (item.sentiment_score && item.sentiment_score < -0.05)) {
+            bearCount++;
+        }
+        if (item.type === 'sec') {
+            secCount++;
+        }
+    });
+
+    const bullPct = total > 0 ? Math.round((bullCount / total) * 100) : 0;
+    const bearPct = total > 0 ? Math.round((bearCount / total) * 100) : 0;
+
+    const titleEl = document.getElementById("statCategoryTitle");
+    const subEl = document.getElementById("statCategorySub");
+    const bullPill = document.getElementById("statBullPill");
+    const bearPill = document.getElementById("statBearPill");
+    const secPill = document.getElementById("statSecPill");
+
+    const titles = {
+        all: "ALL MARKET INTEL",
+        owned: "PORTFOLIO HOLDINGS INTEL",
+        watchlisted: "WATCHLIST INTELLIGENCE",
+        trending: "TRENDING MOMENTUM INTEL"
+    };
+
+    const ownedSyms = (userHoldings && userHoldings.length) ? userHoldings.map(h => h.symbol).join(', ') : "SBIN, INFY, RELIANCE";
+    const watchSyms = (userWatchlist && userWatchlist.length) ? userWatchlist.slice(0, 4).join(', ') + "..." : "INFY, RELIANCE...";
+    const subs = {
+        all: `${total} live updates across tracked universe`,
+        owned: `${total} updates for owned assets (${ownedSyms})`,
+        watchlisted: `${total} updates for tracked stocks (${watchSyms})`,
+        trending: `${total} updates for high-momentum assets`
+    };
+
+    if (titleEl) titleEl.innerText = titles[currentSourceFilter] || "MARKET INTEL";
+    if (subEl) subEl.innerText = subs[currentSourceFilter] || `${total} updates`;
+    if (bullPill) bullPill.innerText = `▲ ${bullPct}% Bullish`;
+    if (bearPill) bearPill.innerText = `▼ ${bearPct}% Bearish`;
+    if (secPill) secPill.innerText = `${secCount} SEC Filings`;
+}
+
+function renderSourcesFeed() {
+    const container = document.getElementById("sourcesFeedContainer");
+    if (!container) return;
+
+    const filtered = getItemsForCategory(currentSourceFilter);
+
+    if (!filtered.length) {
+        container.innerHTML = `
+            <div class="empty-note" style="padding:18px 12px;text-align:center;">
+                <p style="font-weight:600;margin-bottom:4px;color:var(--text-main);">No updates in ${currentSourceFilter.toUpperCase()} category</p>
+                <p style="font-size:11px;color:var(--text-muted);">Intelligence feeds will populate as real-time news and SEC filings stream for these stocks.</p>
+            </div>`;
+        return;
+    }
+
+    container.innerHTML = filtered.map(item => {
+        let sentBadge = '';
+        if (item.sentiment_label === 'BULLISH' || (item.sentiment_score && item.sentiment_score > 0.05)) {
+            sentBadge = '<span class="sentiment-pill bull" style="margin-left:4px">▲ BULL</span>';
+        } else if (item.sentiment_label === 'BEARISH' || (item.sentiment_score && item.sentiment_score < -0.05)) {
+            sentBadge = '<span class="sentiment-pill bear" style="margin-left:4px">▼ BEAR</span>';
+        }
+        return `
+        <div class="source-item">
+            <div class="source-item-top">
+                <div class="source-badges" style="display:flex;align-items:center;flex-wrap:wrap;gap:4px">
+                    <span class="sym-tag">${item.symbol}</span>
+                    <span class="kind-tag ${item.badgeClass || 'news'}">${item.badge}</span>
+                    ${sentBadge}
+                </div>
+                <span class="source-meta">${item.meta}</span>
+            </div>
+            <p class="source-headline">${item.title}</p>
+            ${item.summary ? `<p style="font-size:11px;color:var(--text-muted);margin:4px 0 6px 0;line-height:1.4;">${item.summary.slice(0, 160)}${item.summary.length > 160 ? '...' : ''}</p>` : ''}
+            ${item.url && item.url !== '#' ? `<a href="${item.url}" target="_blank" class="source-link">View Original Source →</a>` : ''}
+        </div>
+        `;
+    }).join('');
+}
+
+function switchSourceTab(tab) {
+    currentSourceFilter = tab;
+    ['all', 'owned', 'watchlisted', 'trending'].forEach(t => {
+        const btn = document.getElementById(`srcTab-${t}`);
+        if (btn) {
+            if (t === tab) {
+                btn.classList.add("active");
+            } else {
+                btn.classList.remove("active");
+            }
+        }
+    });
+    renderSourcesFeed();
+    updateCategoryStatsBar();
+}
+
 async function loadMarketWideIntelligence() {
     try {
-        const [newsRes, secRes, socialInRes, socialRelRes, socialAaplRes, socialNvdaRes] = await Promise.all([
-            fetch('/api/v1/news/latest?limit=25').catch(() => null),
+        const [
+            newsRes,
+            secRes,
+            symInfyRes,
+            symRelRes,
+            symNvdaRes,
+            symAaplRes,
+            symSbiRes,
+            socialInRes,
+            socialRelRes,
+            socialAaplRes,
+            socialNvdaRes
+        ] = await Promise.all([
+            fetch('/api/v1/news/latest?limit=30').catch(() => null),
             fetch('/api/v1/filings/sec?limit=20').catch(() => null),
+            fetch('/api/v1/news/symbol/INFY?limit=5').catch(() => null),
+            fetch('/api/v1/news/symbol/RELIANCE?limit=5').catch(() => null),
+            fetch('/api/v1/news/symbol/NVDA?limit=5').catch(() => null),
+            fetch('/api/v1/news/symbol/AAPL?limit=5').catch(() => null),
+            fetch('/api/v1/news/symbol/SBIN?limit=5').catch(() => null),
             fetch('/api/v1/social/signals/INFY?limit=3').catch(() => null),
             fetch('/api/v1/social/signals/RELIANCE?limit=3').catch(() => null),
             fetch('/api/v1/social/signals/AAPL?limit=3').catch(() => null),
             fetch('/api/v1/social/signals/NVDA?limit=3').catch(() => null)
         ]);
 
-        allMarketSources = [];
+        const rawSources = [];
 
-        if (newsRes && newsRes.ok) {
-            try {
-                const newsList = await newsRes.json();
-                if (Array.isArray(newsList)) {
-                    newsList.forEach(n => {
-                        const sym = (n.symbols && n.symbols.length) ? n.symbols[0] : (n.entities && n.entities.length ? n.entities[0] : "MARKET");
-                        allMarketSources.push({
-                            type: "news",
-                            symbol: String(sym).toUpperCase(),
-                            badge: "MARKET NEWS",
-                            badgeClass: "news",
-                            title: n.headline || 'Market headline update',
-                            summary: n.summary || '',
-                            meta: `${n.publisher || 'Financial Press'} • ${new Date(n.published_at || Date.now()).toLocaleTimeString()}`,
-                            url: n.url || '#',
-                            timestamp: new Date(n.published_at || Date.now()).getTime()
+        // 1. Process latest news
+        const newsResponses = [newsRes, symInfyRes, symRelRes, symNvdaRes, symAaplRes, symSbiRes];
+        for (const nr of newsResponses) {
+            if (nr && nr.ok) {
+                try {
+                    const newsList = await nr.json();
+                    if (Array.isArray(newsList)) {
+                        newsList.forEach(n => {
+                            const symList = (n.symbols && n.symbols.length) ? n.symbols.map(s => String(s).toUpperCase()) : [];
+                            const sym = symList.length ? symList[0] : (n.entities && n.entities.length ? String(n.entities[0]).toUpperCase() : "MARKET");
+                            const score = (typeof n.sentiment_score === 'number') ? n.sentiment_score : 0.0;
+                            let label = n.sentiment_label;
+                            if (!label) {
+                                label = score > 0.05 ? 'BULLISH' : (score < -0.05 ? 'BEARISH' : 'NEUTRAL');
+                            }
+                            rawSources.push({
+                                type: "news",
+                                symbol: sym,
+                                symbols: symList.length ? symList : [sym],
+                                badge: "MARKET NEWS",
+                                badgeClass: "news",
+                                title: n.headline || 'Market headline update',
+                                summary: n.summary || '',
+                                meta: `${n.publisher || 'Financial Press'} • ${new Date(n.published_at || Date.now()).toLocaleTimeString()}`,
+                                url: n.url || '#',
+                                sentiment_score: score,
+                                sentiment_label: label,
+                                timestamp: new Date(n.published_at || Date.now()).getTime()
+                            });
                         });
-                    });
+                    }
+                } catch (e) {
+                    console.warn("Error parsing news response:", e);
                 }
-            } catch (e) {
-                console.warn("Error parsing newsList:", e);
             }
         }
 
+        // 2. Process SEC filings
         if (secRes && secRes.ok) {
             try {
                 const filingsList = await secRes.json();
                 if (Array.isArray(filingsList)) {
                     filingsList.forEach(f => {
-                        allMarketSources.push({
+                        const sym = String(f.symbol || 'SEC').toUpperCase();
+                        rawSources.push({
                             type: "sec",
-                            symbol: String(f.symbol || 'SEC').toUpperCase(),
+                            symbol: sym,
+                            symbols: [sym],
                             badge: `SEC ${f.filing_type || 'FILING'}`,
                             badgeClass: "sec",
                             title: `${f.company_name || f.symbol} filed Form ${f.filing_type} #${f.accession_number}`,
                             summary: f.is_amendment ? 'Filing contains /A amendment to prior corporate submission.' : 'Official regulatory disclosure.',
                             meta: `${f.is_amendment ? 'AMENDMENT /A • ' : ''}${f.filing_date || 'Recent'}`,
                             url: f.source_url || '#',
+                            sentiment_score: 0.0,
+                            sentiment_label: "NEUTRAL",
                             timestamp: new Date(f.filing_date || Date.now()).getTime()
                         });
                     });
@@ -2637,23 +2966,29 @@ async function loadMarketWideIntelligence() {
             }
         }
 
+        // 3. Process social signals
         const socialResponses = [socialInRes, socialRelRes, socialAaplRes, socialNvdaRes];
         for (const sr of socialResponses) {
             if (sr && sr.ok) {
                 try {
                     const sj = await sr.json();
                     const sigs = sj && Array.isArray(sj.signals) ? sj.signals : [];
-                    const sym = sj && sj.symbol ? sj.symbol : "MARKET";
+                    const sym = String(sj && sj.symbol ? sj.symbol : "MARKET").toUpperCase();
                     sigs.forEach(s => {
-                        allMarketSources.push({
+                        const score = (typeof s.sentiment_score === 'number') ? s.sentiment_score : 0.1;
+                        const label = score > 0.05 ? 'BULLISH' : (score < -0.05 ? 'BEARISH' : 'NEUTRAL');
+                        rawSources.push({
                             type: "social",
-                            symbol: String(sym).toUpperCase(),
-                            badge: "untrusted_signal",
+                            symbol: sym,
+                            symbols: [sym],
+                            badge: "SOCIAL INTEL",
                             badgeClass: "social",
-                            title: `@${s.author || 'user'} on ${String(s.platform || 'REDDIT').toUpperCase()}: "${(s.content || '').slice(0, 95)}..."`,
+                            title: `@${s.author || 'analyst'} on ${String(s.platform || 'REDDIT').toUpperCase()}: "${(s.content || '').slice(0, 95)}..."`,
                             summary: s.content || '',
                             meta: `${s.signal_category || 'commentary'} • ${new Date(s.published_at || Date.now()).toLocaleTimeString()}`,
                             url: s.url || '#',
+                            sentiment_score: score,
+                            sentiment_label: label,
                             timestamp: new Date(s.published_at || Date.now()).getTime()
                         });
                     });
@@ -2663,15 +2998,28 @@ async function loadMarketWideIntelligence() {
             }
         }
 
+        // Deduplicate raw sources by headline text
+        const seen = new Set();
+        allMarketSources = [];
+        for (const s of rawSources) {
+            const key = (s.title || '').trim().toLowerCase();
+            if (!key || seen.has(key)) continue;
+            seen.add(key);
+            allMarketSources.push(s);
+        }
+
         if (!allMarketSources.length) {
             allMarketSources.push({
                 type: "news",
                 symbol: "MARKET",
+                symbols: ["MARKET"],
                 badge: "MARKET NEWS",
                 badgeClass: "news",
                 title: "Normalized market-wide financial news and corporate disclosures active.",
                 meta: "Multi-Source Feed",
                 url: "#",
+                sentiment_score: 0.0,
+                sentiment_label: "NEUTRAL",
                 timestamp: Date.now()
             });
         }
@@ -2682,48 +3030,11 @@ async function loadMarketWideIntelligence() {
         if (badgeEl) badgeEl.innerText = `${allMarketSources.length} Updates`;
 
         renderSourcesFeed();
+        updateCategoryStatsBar();
 
     } catch (err) {
         console.error("Error loading market intelligence:", err);
     }
-}
-
-function renderSourcesFeed() {
-    const container = document.getElementById("sourcesFeedContainer");
-    if (!container) return;
-
-    const filtered = allMarketSources.filter(item => {
-        if (currentSourceFilter === "all") return true;
-        return item.type === currentSourceFilter;
-    });
-
-    if (!filtered.length) {
-        container.innerHTML = `<div class="empty-note">No items matching filter '${currentSourceFilter}'.</div>`;
-        return;
-    }
-
-    container.innerHTML = filtered.map(item => `
-        <div class="source-item">
-            <div class="source-item-top">
-                <div class="source-badges">
-                    <span class="sym-tag">${item.symbol}</span>
-                    <span class="kind-tag ${item.badgeClass || 'news'}">${item.badge}</span>
-                </div>
-                <span class="source-meta">${item.meta}</span>
-            </div>
-            <p class="source-headline">${item.title}</p>
-            ${item.url && item.url !== '#' ? `<a href="${item.url}" target="_blank" class="source-link">View Original Source →</a>` : ''}
-        </div>
-    `).join('');
-}
-
-function switchSourceTab(tab) {
-    currentSourceFilter = tab;
-    ['all', 'sec', 'news', 'social'].forEach(t => {
-        const btn = document.getElementById(`srcTab-${t}`);
-        if (btn) btn.className = t === tab ? "source-tab active" : "source-tab";
-    });
-    renderSourcesFeed();
 }
 
 // =================================================================
@@ -2731,41 +3042,42 @@ function switchSourceTab(tab) {
 // =================================================================
 async function loadMarketWideHighlights() {
     try {
-        const stagedRes = await fetch("/api/v1/staging/trades?limit=5").catch(() => null);
-        const staged = stagedRes && stagedRes.ok ? await stagedRes.json() : [];
-
-        const currEl = document.getElementById("hlCurrentSituation");
-        if (currEl) {
-            currEl.innerText = "Nifty & Sensex trading near key consolidation bands. Heavyweights (RELIANCE, HDFCBANK) establishing range floors while Tech (INFY, TCS) demonstrates accumulation follow-through. US Mega-caps (NVDA, AAPL) exhibiting sustained AI compute momentum.";
+        let insights = (lastDashboardData && lastDashboardData.synthesized_insights) ? lastDashboardData.synthesized_insights : null;
+        if (!insights) {
+            const dashRes = await fetch(`/api/v1/dashboard?symbol=${currentSymbol}`).catch(() => null);
+            if (dashRes && dashRes.ok) {
+                const dash = await dashRes.json();
+                lastDashboardData = dash;
+                insights = dash.synthesized_insights;
+            }
         }
 
-        const futEl = document.getElementById("hlFutureScenarios");
-        if (futEl) {
-            futEl.innerText = "Monitoring cross-market sector rotation: INFY testing EMA 50 pullback retest; RELIANCE testing Camarilla R3 resistance breakout; NVDA holding ascending trendline channel; TCS consolidating post-quarterly updates.";
-        }
+        if (insights && Array.isArray(insights) && insights.length >= 3) {
+            const h1 = insights.find(h => h.horizon === 'operating_current') || insights[0];
+            const h2 = insights.find(h => h.horizon === 'future') || insights[1];
+            const h3 = insights.find(h => h.horizon === 'operating_action_oriented') || insights[2];
 
-        const actEl = document.getElementById("hlActionableStance");
-        if (actEl) {
-            actEl.innerText = "Portfolio capital ceiling strictly enforced ($1,000,000 max, 10% portfolio drawdown ceiling). All candidate executions require minimum 1.5:1 Risk-to-Reward ratio and explicit stop-loss orders.";
-        }
+            const currEl = document.getElementById("hlCurrentSituation");
+            if (currEl) currEl.innerText = `${h1.title}: ${h1.summary}`;
 
-        const banner = document.getElementById("activeStagedTradeBanner");
-        if (banner) {
-            if (staged && staged.length > 0) {
-                const t = staged[0];
-                banner.classList.remove("hidden");
-                const sideEl = document.getElementById("stagedSideText");
-                const side = t.side || t.transaction_type || 'BUY';
-                const qty = t.quantity || t.proposed_quantity || 100;
-                const price = t.proposed_price || t.reference_entry_price || 0;
-                const stopLoss = t.stop_loss || 0;
-                const targets = Array.isArray(t.targets) && t.targets.length ? t.targets[0] : '--';
+            const futEl = document.getElementById("hlFutureScenarios");
+            if (futEl) futEl.innerText = `${h2.title}: ${h2.summary}`;
 
-                if (sideEl) sideEl.innerText = `${side} CANDIDATE • ${t.instrument}`;
-                const sumEl = document.getElementById("stagedSummaryText");
-                if (sumEl) sumEl.innerText = `${t.instrument} Staged Order: ${qty} qty @ ₹${price} (SL: ₹${stopLoss} | TGT: ₹${targets})`;
-            } else {
-                banner.classList.add("hidden");
+            const actEl = document.getElementById("hlActionableStance");
+            if (actEl) actEl.innerText = `${h3.title}: ${h3.summary}`;
+        } else {
+            const memoRes = await fetch("/api/v1/memos?limit=1").catch(() => null);
+            if (memoRes && memoRes.ok) {
+                const memos = await memoRes.json();
+                if (memos && memos.length > 0) {
+                    const m = memos[0];
+                    const currEl = document.getElementById("hlCurrentSituation");
+                    if (currEl) currEl.innerText = `Decision Memo (${m.instrument}): Posture ${m.status}. ${m.changes_since_previous_memo ? m.changes_since_previous_memo.join(' ') : ''}`;
+                    const futEl = document.getElementById("hlFutureScenarios");
+                    if (futEl) futEl.innerText = `Evaluated under ${m.timeframe} bar intervals with deterministic simulation and 7-point adversarial checks.`;
+                    const actEl = document.getElementById("hlActionableStance");
+                    if (actEl) actEl.innerText = `Human approval status: ${m.human_approval_status}. Capital ceiling $1,000,000 max with 10% portfolio drawdown circuit breaker.`;
+                }
             }
         }
     } catch (err) {
@@ -3003,15 +3315,21 @@ async function renderModalAgentReport(agentType) {
                         const qty = t.quantity || t.proposed_quantity || 0;
                         const price = t.proposed_price || t.reference_entry_price || 0;
                         const status = t.approval_status || t.status || 'STAGED';
+                        const isApproved = (status === 'APPROVED' || status === 'APPROVED_BY_HUMAN');
                         return `
                         <div class="staged-card">
                             <div class="staged-card-top">
                                 <strong class="text-main">${side} ${t.instrument} (${qty} Qty @ ₹${price})</strong>
-                                <span class="kind-tag sec">${status}</span>
+                                <span class="kind-tag ${isApproved ? 'news' : 'sec'}">${status}</span>
                             </div>
-                            <div style="display:flex;gap:8px">
-                                <button onclick="approveTrade('${t.staged_trade_id}', ${price}, ${qty})" class="btn-approve" type="button">Approve Trade</button>
-                                <button onclick="rejectTrade('${t.staged_trade_id}')" class="btn-reject" type="button">Reject</button>
+                            <div style="display:flex;gap:8px;flex-wrap:wrap">
+                                ${isApproved ? `
+                                    <button onclick="executeTrade('${t.staged_trade_id}', 'paper')" class="btn-approve" type="button">Execute Paper Order</button>
+                                    <button onclick="executeTrade('${t.staged_trade_id}', 'live')" class="btn-approve" style="background:#00c853;color:#000;font-weight:600" type="button">Execute via Zerodha</button>
+                                ` : `
+                                    <button onclick="approveTrade('${t.staged_trade_id}', ${price}, ${qty})" class="btn-approve" type="button">Approve Trade</button>
+                                    <button onclick="rejectTrade('${t.staged_trade_id}')" class="btn-reject" type="button">Reject</button>
+                                `}
                             </div>
                         </div>
                     `;
@@ -3282,6 +3600,27 @@ async function rejectTrade(stagedTradeId) {
         loadMarketWideHighlights();
     } catch (e) {
         console.error("Reject error:", e);
+    }
+}
+
+async function executeTrade(stagedTradeId, mode) {
+    try {
+        const url = mode === 'live'
+            ? `/api/v1/staging/trades/${stagedTradeId}/live-execute?broker_name=ZERODHA`
+            : `/api/v1/staging/trades/${stagedTradeId}/paper-execute`;
+        const res = await fetch(url, { method: "POST" });
+        if (res.ok) {
+            const order = await res.json();
+            alert(`Order Executed Successfully!\nOrder ID: ${order.broker_order_id || order.id}\nMode: ${order.trading_mode}\nStatus: ${order.status}`);
+            renderModalAgentReport(activeAgentType);
+            loadProfileData();
+            loadStockChart(currentSymbol);
+        } else {
+            const err = await res.json();
+            alert("Execution failed: " + (err.message || err.detail || JSON.stringify(err)));
+        }
+    } catch (e) {
+        alert("Execution error: " + e.message);
     }
 }
 </script>
