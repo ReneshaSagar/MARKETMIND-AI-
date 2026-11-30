@@ -2580,55 +2580,32 @@ function changeTimeframe(tf) {
 }
 
 // =================================================================
-// 1. STOCK-SPECIFIC GRAPH & METRICS
+// 1. STOCK-SPECIFIC GRAPH & METRICS (Live Zerodha & Finnhub Feeds)
 // =================================================================
-const INDIAN_STOCKS = ["INFY", "RELIANCE", "TCS", "HDFCBANK", "SBIN", "TATAMOTORS", "ICICIBANK", "BHARTIARTL", "LT", "ITC"];
-
-function isUSTicker(symbol) {
-    const s = String(symbol || "").toUpperCase();
-    return !INDIAN_STOCKS.includes(s);
-}
-
 async function loadStockChart(symbol) {
+    const cleanSym = String(symbol || "").trim().toUpperCase();
     const symEl = document.getElementById("activeStockSymbol");
-    if (symEl) symEl.innerText = symbol;
-
-    const isUS = isUSTicker(symbol);
-    const exchEl = document.getElementById("activeStockExchange");
-    if (exchEl) exchEl.innerText = isUS ? "NASDAQ • USD" : "NSE • INR Cash Equity";
-
-    const nameEl = document.getElementById("activeStockName");
-    if (nameEl) {
-        const names = {
-            "INFY": "Infosys Limited — Indian ADR Issuer (CIK 0001067491)",
-            "RELIANCE": "Reliance Industries Limited — Energy & Conglomerate",
-            "TCS": "Tata Consultancy Services — IT Services",
-            "HDFCBANK": "HDFC Bank Limited — Banking & Financial Services",
-            "SBIN": "State Bank of India — Banking & Financial Services",
-            "TATAMOTORS": "Tata Motors Limited — Commercial & Passenger Vehicles",
-            "API": "Agora, Inc. — Real-Time Engagement Platform (NASDAQ: API)",
-            "AAPL": "Apple Inc. — Consumer Tech & Software (NASDAQ: AAPL)",
-            "MSFT": "Microsoft Corporation — Cloud & Enterprise AI (NASDAQ: MSFT)",
-            "NVDA": "NVIDIA Corporation — AI Compute & Accelerators (NASDAQ: NVDA)",
-            "TSLA": "Tesla Inc. — EV & Autonomous Robotics (NASDAQ: TSLA)"
-        };
-        nameEl.innerText = names[symbol.toUpperCase()] || `${symbol} Equity`;
-    }
+    if (symEl) symEl.innerText = cleanSym;
 
     const priceEl = document.getElementById("livePriceText");
-    if (priceEl) priceEl.innerText = `${isUS ? '$' : '₹'}--`;
+    if (priceEl) priceEl.innerText = "--";
     const changeEl = document.getElementById("liveChangeText");
     if (changeEl) changeEl.innerText = "Loading...";
 
+    const nameEl = document.getElementById("activeStockName");
+    if (nameEl) nameEl.innerText = `${cleanSym} Equity`;
+
     try {
         const [quoteRes, candleRes, dashRes] = await Promise.all([
-            fetch(`/api/v1/market/quote/${symbol}?exchange=${isUS ? 'NASDAQ' : 'NSE'}`).catch(() => null),
-            fetch(`/api/v1/market/history/${symbol}?timeframe=${currentTimeframe}&limit=60&exchange=${isUS ? 'NASDAQ' : 'NSE'}`).catch(() => null),
-            fetch(`/api/v1/dashboard?symbol=${symbol}`).catch(() => null)
+            fetch(`/api/v1/market/quote/${cleanSym}`).catch(() => null),
+            fetch(`/api/v1/market/history/${cleanSym}?timeframe=${currentTimeframe}&limit=60`).catch(() => null),
+            fetch(`/api/v1/dashboard?symbol=${cleanSym}`).catch(() => null)
         ]);
 
+        let resolvedExchange = "NSE";
         if (quoteRes && quoteRes.ok) {
             const q = await quoteRes.json();
+            resolvedExchange = q.exchange || "NSE";
             renderQuoteHeader(q);
         }
 
@@ -2650,11 +2627,14 @@ async function loadStockChart(symbol) {
 }
 
 function renderQuoteHeader(q) {
-    const isUS = (q.exchange === "NASDAQ" || q.exchange === "NYSE" || q.exchange === "US" || isUSTicker(q.symbol));
+    const isUS = (q.exchange === "NASDAQ" || q.exchange === "NYSE" || q.exchange === "US");
     const currency = isUS ? "$" : "₹";
 
     const exchEl = document.getElementById("activeStockExchange");
-    if (exchEl) exchEl.innerText = isUS ? `${q.exchange || 'NASDAQ'} • USD` : "NSE • INR Cash Equity";
+    if (exchEl) {
+        const provLabel = q.provider ? ` • ${q.provider}` : '';
+        exchEl.innerText = isUS ? `${q.exchange || 'NASDAQ'} • USD${provLabel}` : `NSE • INR Cash Equity${provLabel}`;
+    }
 
     const priceEl = document.getElementById("livePriceText");
     if (priceEl) priceEl.innerText = `${currency}${(q.last_price || 0).toFixed(2)}`;
