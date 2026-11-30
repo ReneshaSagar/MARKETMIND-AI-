@@ -3,6 +3,7 @@ Zerodha Kite Connect Live Broker Adapter
 Official Documentation: https://kite.trade/docs/connect/v3/orders/
 """
 
+import hashlib
 from typing import Optional, Dict, Any
 import httpx
 from marketmind.core.config import settings
@@ -18,17 +19,53 @@ class ZerodhaBrokerAdapter(BrokerAdapter):
     """Zerodha Kite Connect Regular and Bracket Order Execution."""
 
     BASE_URL = "https://api.kite.trade"
+    _shared_access_token: Optional[str] = None
 
     def __init__(self, api_key: Optional[str] = None, access_token: Optional[str] = None):
         self.api_key = api_key or settings.ZERODHA_API_KEY
-        self.access_token = access_token or settings.ZERODHA_API_SECRET
+        self.api_secret = settings.ZERODHA_API_SECRET
+        self.access_token = access_token or ZerodhaBrokerAdapter._shared_access_token or settings.ZERODHA_ACCESS_TOKEN or settings.ZERODHA_API_SECRET
 
     @property
     def broker_name(self) -> str:
         return "ZERODHA"
 
+    @classmethod
+    def set_shared_access_token(cls, token: str):
+        cls._shared_access_token = token
+
+    def generate_login_url(self) -> str:
+        return f"https://kite.zerodha.com/connect/login?v=3&api_key={self.api_key}"
+
+    async def exchange_request_token(self, request_token: str) -> Dict[str, Any]:
+        """Exchanges daily request_token with Kite API for a live access_token."""
+        if not self.api_key or not self.api_secret:
+            raise ProviderMissingCredentialsException("Zerodha", ["ZERODHA_API_KEY", "ZERODHA_API_SECRET"])
+
+        checksum_str = f"{self.api_key}{request_token}{self.api_secret}"
+        checksum = hashlib.sha256(checksum_str.encode("utf-8")).hexdigest()
+
+        url = f"{self.BASE_URL}/session/token"
+        payload = {
+            "api_key": self.api_key,
+            "request_token": request_token,
+            "checksum": checksum,
+        }
+
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(url, data=payload)
+            if resp.status_code != 200:
+                raise ProviderException("Zerodha", f"Failed token exchange: {resp.text}", resp.status_code)
+
+            data = resp.json().get("data", {})
+            token = data.get("access_token")
+            if token:
+                self.access_token = token
+                ZerodhaBrokerAdapter.set_shared_access_token(token)
+            return data
+
     async def is_authenticated(self) -> bool:
-        return bool(self.api_key and self.access_token)
+        return bool(self.api_key and (self.access_token or ZerodhaBrokerAdapter._shared_access_token))
 
     def _get_headers(self) -> Dict[str, str]:
         if not self.api_key or not self.access_token:

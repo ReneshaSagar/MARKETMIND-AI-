@@ -25,7 +25,7 @@ class ZerodhaMarketDataProvider(MarketDataProvider):
 
     def __init__(self, api_key: Optional[str] = None, access_token: Optional[str] = None):
         self.api_key = api_key or settings.ZERODHA_API_KEY
-        self.access_token = access_token or settings.ZERODHA_API_SECRET
+        self.access_token = access_token or getattr(settings, "ZERODHA_ACCESS_TOKEN", None) or settings.ZERODHA_API_SECRET
 
     @property
     def provider_name(self) -> str:
@@ -35,15 +35,20 @@ class ZerodhaMarketDataProvider(MarketDataProvider):
     def default_status(self) -> DataStatus:
         return DataStatus.LIVE
 
+    def _get_active_token(self) -> Optional[str]:
+        from marketmind.services.trading.adapters.zerodha_broker import ZerodhaBrokerAdapter
+        return self.access_token or ZerodhaBrokerAdapter._shared_access_token or settings.ZERODHA_API_SECRET
+
     async def is_configured(self) -> bool:
-        return bool(self.api_key and self.access_token)
+        return bool(self.api_key and self._get_active_token())
 
     def _get_headers(self) -> Dict[str, str]:
-        if not self.api_key or not self.access_token:
+        token = self._get_active_token()
+        if not self.api_key or not token:
             raise ProviderMissingCredentialsException("Zerodha", ["ZERODHA_API_KEY", "ZERODHA_API_SECRET"])
         return {
             "X-Kite-Version": "3",
-            "Authorization": f"token {self.api_key}:{self.access_token}",
+            "Authorization": f"token {self.api_key}:{token}",
         }
 
     async def get_quote(self, symbol: str, exchange: str = "NSE") -> MarketQuoteDTO:

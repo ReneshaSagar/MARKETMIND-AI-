@@ -211,3 +211,60 @@ async def toggle_kill_switch(request: KillSwitchRequest):
         "kill_switch_active": risk_engine.is_kill_switch_active,
         "message": "EMERGENCY HALT ACTIVE. All orders blocked." if request.active else "Kill switch deactivated.",
     }
+
+
+# ==============================================================================
+# ZERODHA KITE CONNECT SESSION & AUTHENTICATION ENDPOINTS
+# ==============================================================================
+@router.get("/zerodha/login-url")
+async def get_zerodha_login_url():
+    """Returns the Zerodha Kite Connect login authorization URL."""
+    from marketmind.services.trading.adapters.zerodha_broker import ZerodhaBrokerAdapter
+    adapter = ZerodhaBrokerAdapter()
+    return {
+        "api_key": adapter.api_key,
+        "login_url": adapter.generate_login_url(),
+        "is_configured": bool(adapter.api_key and adapter.api_secret),
+        "has_active_token": bool(adapter.access_token),
+    }
+
+
+@router.post("/zerodha/callback")
+async def zerodha_auth_callback(request_token: str):
+    """Exchanges daily request_token with Zerodha Kite for a live session access_token."""
+    from marketmind.services.trading.adapters.zerodha_broker import ZerodhaBrokerAdapter
+    adapter = ZerodhaBrokerAdapter()
+    try:
+        data = await adapter.exchange_request_token(request_token)
+        return {
+            "status": "AUTHENTICATED",
+            "message": "Zerodha Kite session token successfully established.",
+            "user_id": data.get("user_id"),
+            "user_name": data.get("user_name"),
+        }
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/zerodha/token")
+async def set_zerodha_manual_token(access_token: str):
+    """Manually set active Zerodha session access_token for the day."""
+    from marketmind.services.trading.adapters.zerodha_broker import ZerodhaBrokerAdapter
+    ZerodhaBrokerAdapter.set_shared_access_token(access_token.strip())
+    return {
+        "status": "TOKEN_SAVED",
+        "message": "Zerodha session access token active.",
+    }
+
+
+@router.get("/zerodha/status")
+async def get_zerodha_status():
+    """Check connectivity and authentication status for Zerodha Kite Connect."""
+    from marketmind.services.trading.adapters.zerodha_broker import ZerodhaBrokerAdapter
+    adapter = ZerodhaBrokerAdapter()
+    return {
+        "broker": "ZERODHA",
+        "api_key_configured": bool(adapter.api_key),
+        "api_secret_configured": bool(adapter.api_secret),
+        "is_authenticated": await adapter.is_authenticated(),
+    }

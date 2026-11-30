@@ -14,10 +14,21 @@ from marketmind.schemas.news import NewsArticleResponse, NewsImpactResponse
 router = APIRouter(prefix="/news", tags=["News Intelligence"])
 
 
+from marketmind.core.config import settings, NewsProviderType
+from marketmind.services.news.adapters.marketaux import MarketauxNewsProvider
+from marketmind.services.news.adapters.rss_feed import RSSFeedNewsProvider
+
+
+def _get_active_news_provider():
+    if settings.PRIMARY_NEWS_PROVIDER == NewsProviderType.MARKETAUX and settings.MARKETAUX_API_KEY:
+        return MarketauxNewsProvider()
+    return RSSFeedNewsProvider()
+
+
 @router.get("/latest", response_model=List[NewsArticleResponse])
 async def get_latest_news(category: Optional[str] = None, limit: int = Query(20, ge=1, le=50)):
     """Fetch and deduplicate latest market headlines."""
-    news_prov = RSSFeedNewsProvider()
+    news_prov = _get_active_news_provider()
     articles = await news_prov.fetch_latest_news(category=category, limit=limit)
     deduped = NewsDeduplicator.deduplicate(articles)
     return [
@@ -42,7 +53,7 @@ async def get_latest_news(category: Optional[str] = None, limit: int = Query(20,
 @router.get("/symbol/{symbol}", response_model=List[NewsArticleResponse])
 async def get_symbol_news(symbol: str, limit: int = Query(10, ge=1, le=30)):
     """Fetch news matching a specific stock symbol."""
-    news_prov = RSSFeedNewsProvider()
+    news_prov = _get_active_news_provider()
     articles = await news_prov.fetch_symbol_news(symbol, limit=limit)
     return [
         NewsArticleResponse(

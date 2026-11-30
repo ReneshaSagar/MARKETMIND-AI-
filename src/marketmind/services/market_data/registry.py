@@ -18,6 +18,7 @@ from marketmind.services.market_data.adapters.zerodha import ZerodhaMarketDataPr
 from marketmind.services.market_data.adapters.upstox import UpstoxMarketDataProvider
 from marketmind.services.market_data.adapters.dhan import DhanMarketDataProvider
 from marketmind.services.market_data.adapters.angel_one import AngelOneMarketDataProvider
+from marketmind.services.market_data.adapters.finnhub import FinnhubMarketDataProvider
 
 
 class MarketDataProviderRegistry:
@@ -30,6 +31,7 @@ class MarketDataProviderRegistry:
             "UPSTOX": UpstoxMarketDataProvider(),
             "DHAN": DhanMarketDataProvider(),
             "ANGEL_ONE": AngelOneMarketDataProvider(),
+            "FINNHUB": FinnhubMarketDataProvider(),
         }
         self._circuit_breakers: Dict[str, int] = {k: 0 for k in self._providers}
 
@@ -47,6 +49,16 @@ class MarketDataProviderRegistry:
         return self._providers["SIMULATION"]
 
     async def get_quote(self, symbol: str, exchange: str = "NSE") -> MarketQuoteDTO:
+        clean_sym = symbol.strip().upper()
+        # Direct US tickers to Finnhub if configured
+        if clean_sym in {"AAPL", "MSFT", "NVDA", "TSLA", "GOOGL", "AMZN", "META", "SPY", "QQQ"} or exchange in {"US", "NASDAQ", "NYSE"}:
+            finnhub = self.get_provider("FINNHUB")
+            if finnhub and await finnhub.is_configured():
+                try:
+                    return await finnhub.get_quote(clean_sym, exchange="NASDAQ" if clean_sym in {"AAPL", "MSFT", "NVDA", "TSLA"} else exchange)
+                except Exception as e:
+                    logger.warning(f"Finnhub quote for {clean_sym} failed: {e}. Falling back.")
+
         provider = await self.get_active_provider()
         try:
             return await provider.get_quote(symbol, exchange)
@@ -64,6 +76,17 @@ class MarketDataProviderRegistry:
         limit: int = 100,
         exchange: str = "NSE",
     ) -> List[MarketCandleDTO]:
+        clean_sym = symbol.strip().upper()
+        if clean_sym in {"AAPL", "MSFT", "NVDA", "TSLA", "GOOGL", "AMZN", "META", "SPY", "QQQ"} or exchange in {"US", "NASDAQ", "NYSE"}:
+            finnhub = self.get_provider("FINNHUB")
+            if finnhub and await finnhub.is_configured():
+                try:
+                    candles = await finnhub.get_historical_candles(clean_sym, timeframe, limit=limit, exchange="NASDAQ" if clean_sym in {"AAPL", "MSFT", "NVDA", "TSLA"} else exchange)
+                    if candles:
+                        return candles
+                except Exception as e:
+                    logger.warning(f"Finnhub candle query failed: {e}. Falling back.")
+
         provider = await self.get_active_provider()
         try:
             candles = await provider.get_historical_candles(symbol, timeframe, limit=limit, exchange=exchange)

@@ -26,6 +26,15 @@ class MarketauxNewsProvider(NewsProvider):
     async def is_configured(self) -> bool:
         return bool(self.api_key)
 
+    @staticmethod
+    def _parse_ts(raw_ts: Optional[str]) -> datetime:
+        if not raw_ts:
+            return datetime.now(timezone.utc)
+        try:
+            return datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
+        except Exception:
+            return datetime.now(timezone.utc)
+
     async def fetch_latest_news(self, category: Optional[str] = None, limit: int = 20) -> List[NewsArticleDTO]:
         if not await self.is_configured():
             raise ProviderMissingCredentialsException("Marketaux", ["MARKETAUX_API_KEY"])
@@ -47,7 +56,7 @@ class MarketauxNewsProvider(NewsProvider):
                         summary=item.get("description", ""),
                         publisher=item.get("source", "Marketaux"),
                         url=item.get("url", ""),
-                        published_at=datetime.fromisoformat(item.get("published_at", datetime.now(timezone.utc).isoformat())),
+                        published_at=self._parse_ts(item.get("published_at")),
                         category=category or "GENERAL",
                         sentiment_score=float(item.get("entities", [{}])[0].get("sentiment_score", 0.0) if item.get("entities") else 0.0),
                         source_provider=self.provider_name,
@@ -77,7 +86,7 @@ class MarketauxNewsProvider(NewsProvider):
                         summary=item.get("description", ""),
                         publisher=item.get("source", "Marketaux"),
                         url=item.get("url", ""),
-                        published_at=datetime.fromisoformat(item.get("published_at", datetime.now(timezone.utc).isoformat())),
+                        published_at=self._parse_ts(item.get("published_at")),
                         category="COMPANY",
                         symbols=[symbol],
                         source_provider=self.provider_name,
