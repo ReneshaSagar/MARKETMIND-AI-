@@ -46,7 +46,9 @@ class SimulationMarketDataProvider(MarketDataProvider):
     async def is_configured(self) -> bool:
         return True
 
-    def _get_base_price(self, symbol: str) -> float:
+    def _get_base_price(self, symbol: str, base_override: Optional[float] = None) -> float:
+        if base_override is not None and base_override > 0:
+            return float(base_override)
         clean_sym = symbol.upper()
         if clean_sym in INDIAN_EQUITY_BASELINES:
             return INDIAN_EQUITY_BASELINES[clean_sym]["price"]
@@ -54,9 +56,9 @@ class SimulationMarketDataProvider(MarketDataProvider):
         seed = sum(ord(c) for c in clean_sym) % 1000 + 500
         return float(seed)
 
-    async def get_quote(self, symbol: str, exchange: str = "NSE") -> MarketQuoteDTO:
+    async def get_quote(self, symbol: str, exchange: str = "NSE", base_price: Optional[float] = None) -> MarketQuoteDTO:
         _, clean_sym = DataNormalizer.clean_symbol(symbol)
-        base = self._get_base_price(clean_sym)
+        base = self._get_base_price(clean_sym, base_override=base_price)
         
         # Add small deterministic variation based on time
         now = datetime.now(timezone.utc)
@@ -98,9 +100,10 @@ class SimulationMarketDataProvider(MarketDataProvider):
         from_date: Optional[datetime] = None,
         to_date: Optional[datetime] = None,
         exchange: str = "NSE",
+        base_price: Optional[float] = None,
     ) -> List[MarketCandleDTO]:
         _, clean_sym = DataNormalizer.clean_symbol(symbol)
-        base = self._get_base_price(clean_sym)
+        base = self._get_base_price(clean_sym, base_override=base_price)
         
         end = to_date or datetime.now(timezone.utc)
         candles: List[MarketCandleDTO] = []

@@ -659,4 +659,5 @@ async def ask_chatbot_rag(request: AskQuestionRequest, db: AsyncSession = Depend
         session=db,
         question=request.question,
         symbol=request.symbol,
+        agent_type=request.agent_type,
     )

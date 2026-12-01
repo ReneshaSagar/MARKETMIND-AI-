@@ -102,6 +102,8 @@ class Settings(BaseSettings):
     SEC_EDGAR_USER_AGENT: str = "MarketMindAI ResearchEngine/1.0 (compliance@marketmind.local)"
     SOCIAL_SIGNALS_ENABLED: bool = True
     SOCIAL_REDDIT_USER_AGENT: str = "MarketMindAI/1.0"
+    REDDIT_CLIENT_ID: Optional[str] = None
+    REDDIT_CLIENT_SECRET: Optional[str] = None
     STOCKTWITS_ACCESS_TOKEN: Optional[str] = None
     
     # Risk Limits Defaults (SEBI / Indian Equity context)
@@ -135,11 +137,14 @@ class Settings(BaseSettings):
     PRIMARY_MARKET_PROVIDER: MarketDataProviderType = MarketDataProviderType.SIMULATION
     ZERODHA_API_KEY: Optional[str] = None
     ZERODHA_API_SECRET: Optional[str] = None
+    ZERODHA_ACCESS_TOKEN: Optional[str] = None
     UPSTOX_API_KEY: Optional[str] = None
     UPSTOX_API_SECRET: Optional[str] = None
     DHAN_CLIENT_ID: Optional[str] = None
     DHAN_ACCESS_TOKEN: Optional[str] = None
     ANGEL_ONE_API_KEY: Optional[str] = None
+    FINNHUB_API_KEY: Optional[str] = None
+    FINNHUB_SECRET: Optional[str] = None
 
     # News Providers
     PRIMARY_NEWS_PROVIDER: NewsProviderType = NewsProviderType.RSS_FEED

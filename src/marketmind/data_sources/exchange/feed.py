@@ -29,8 +29,9 @@ class ExchangeFeedService:
     ) -> Dict[str, Any]:
         norm_exchange, clean_symbol = DataNormalizer.clean_symbol(f"{exchange}:{symbol}" if ":" not in symbol else symbol)
         quote = await market_data_registry.get_quote(clean_symbol, norm_exchange)
+        resolved_exchange = (quote.exchange or norm_exchange).upper()
         candles = await market_data_registry.get_historical_candles(
-            clean_symbol, timeframe=timeframe, limit=limit, exchange=norm_exchange
+            clean_symbol, timeframe=timeframe, limit=limit, exchange=resolved_exchange
         )
         indices = await market_data_registry.get_indices()
 
@@ -56,8 +57,8 @@ class ExchangeFeedService:
 
         return {
             "symbol": clean_symbol,
-            "exchange": norm_exchange,
-            "currency": self.CURRENCY_BY_EXCHANGE.get(norm_exchange, "INR"),
+            "exchange": resolved_exchange,
+            "currency": self.CURRENCY_BY_EXCHANGE.get(resolved_exchange, "INR"),
             "timeframe": timeframe,
             "quote": quote,
             "candles": candles,

@@ -26,6 +26,15 @@ class MarketauxNewsProvider(NewsProvider):
     async def is_configured(self) -> bool:
         return bool(self.api_key)
 
+    @staticmethod
+    def _parse_ts(raw_ts: Optional[str]) -> datetime:
+        if not raw_ts:
+            return datetime.now(timezone.utc)
+        try:
+            return datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
+        except Exception:
+            return datetime.now(timezone.utc)
+
     async def fetch_latest_news(self, category: Optional[str] = None, limit: int = 20) -> List[NewsArticleDTO]:
         if not await self.is_configured():
             raise ProviderMissingCredentialsException("Marketaux", ["MARKETAUX_API_KEY"])
@@ -42,14 +51,20 @@ class MarketauxNewsProvider(NewsProvider):
                 data = response.json().get("data", [])
                 articles: List[NewsArticleDTO] = []
                 for item in data:
+                    entities_raw = item.get("entities", [])
+                    syms = [str(e.get("symbol")).upper() for e in entities_raw if e.get("symbol")]
+                    ents = [str(e.get("name")) for e in entities_raw if e.get("name")]
+                    sent_score = float(entities_raw[0].get("sentiment_score", 0.0) if entities_raw and entities_raw[0].get("sentiment_score") is not None else 0.0)
                     articles.append(NewsArticleDTO(
                         headline=item.get("title", ""),
                         summary=item.get("description", ""),
                         publisher=item.get("source", "Marketaux"),
                         url=item.get("url", ""),
-                        published_at=datetime.fromisoformat(item.get("published_at", datetime.now(timezone.utc).isoformat())),
+                        published_at=self._parse_ts(item.get("published_at")),
                         category=category or "GENERAL",
-                        sentiment_score=float(item.get("entities", [{}])[0].get("sentiment_score", 0.0) if item.get("entities") else 0.0),
+                        entities=ents,
+                        symbols=syms if syms else ["MARKET"],
+                        sentiment_score=sent_score,
                         source_provider=self.provider_name,
                     ))
                 return articles
@@ -77,7 +92,7 @@ class MarketauxNewsProvider(NewsProvider):
                         summary=item.get("description", ""),
                         publisher=item.get("source", "Marketaux"),
                         url=item.get("url", ""),
-                        published_at=datetime.fromisoformat(item.get("published_at", datetime.now(timezone.utc).isoformat())),
+                        published_at=self._parse_ts(item.get("published_at")),
                         category="COMPANY",
                         symbols=[symbol],
                         source_provider=self.provider_name,

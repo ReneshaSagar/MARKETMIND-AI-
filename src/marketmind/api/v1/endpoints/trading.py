@@ -211,3 +211,148 @@ async def toggle_kill_switch(request: KillSwitchRequest):
         "kill_switch_active": risk_engine.is_kill_switch_active,
         "message": "EMERGENCY HALT ACTIVE. All orders blocked." if request.active else "Kill switch deactivated.",
     }
+
+
+# ==============================================================================
+# ZERODHA KITE CONNECT SESSION & AUTHENTICATION ENDPOINTS
+# ==============================================================================
+@router.get("/zerodha/login-url")
+async def get_zerodha_login_url():
+    """Returns the Zerodha Kite Connect login authorization URL."""
+    from marketmind.services.trading.adapters.zerodha_broker import ZerodhaBrokerAdapter
+    adapter = ZerodhaBrokerAdapter()
+    return {
+        "api_key": adapter.api_key,
+        "login_url": adapter.generate_login_url(),
+        "is_configured": bool(adapter.api_key and adapter.api_secret),
+        "has_active_token": bool(adapter.access_token),
+    }
+
+
+@router.get("/zerodha/callback")
+async def zerodha_oauth_redirect_callback(request_token: Optional[str] = None, status: Optional[str] = None):
+    """Browser OAuth Redirect URL handler for Zerodha Kite Connect."""
+    from fastapi.responses import RedirectResponse
+    from marketmind.services.trading.adapters.zerodha_broker import ZerodhaBrokerAdapter
+
+    if not request_token or (status and status.lower() != "success"):
+        return RedirectResponse(url="/dashboard?zerodha=failed")
+
+    adapter = ZerodhaBrokerAdapter()
+    try:
+        await adapter.exchange_request_token(request_token)
+        return RedirectResponse(url="/dashboard?zerodha=connected")
+    except Exception:
+        return RedirectResponse(url="/dashboard?zerodha=failed")
+
+
+@router.post("/zerodha/callback")
+async def zerodha_auth_callback(request_token: str):
+    """Exchanges daily request_token with Zerodha Kite for a live session access_token."""
+    from marketmind.services.trading.adapters.zerodha_broker import ZerodhaBrokerAdapter
+    adapter = ZerodhaBrokerAdapter()
+    try:
+        data = await adapter.exchange_request_token(request_token)
+        return {
+            "status": "AUTHENTICATED",
+            "message": "Zerodha Kite session token successfully established.",
+            "user_id": data.get("user_id"),
+            "user_name": data.get("user_name"),
+        }
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/zerodha/token")
+async def set_zerodha_manual_token(access_token: str):
+    """Manually set active Zerodha session access_token for the day."""
+    from marketmind.services.trading.adapters.zerodha_broker import ZerodhaBrokerAdapter
+    ZerodhaBrokerAdapter.set_shared_access_token(access_token.strip())
+    return {
+        "status": "TOKEN_SAVED",
+        "message": "Zerodha session access token active.",
+    }
+
+
+@router.post("/zerodha/sync-portfolio")
+async def sync_zerodha_portfolio(db: AsyncSession = Depends(get_db)):
+    """Syncs real Demat holdings and available equity cash from connected Zerodha Kite account."""
+    from marketmind.services.trading.adapters.zerodha_broker import ZerodhaBrokerAdapter
+    from marketmind.models.portfolio import PortfolioHolding
+    from sqlalchemy import delete
+
+    adapter = ZerodhaBrokerAdapter()
+    if not await adapter.is_authenticated():
+        raise HTTPException(
+            status_code=401,
+            detail="Zerodha Kite is not connected yet. Click 'Login with Zerodha Kite' first.",
+        )
+
+    try:
+        kite_holdings = await adapter.get_holdings()
+        kite_margins = await adapter.get_margins()
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    portfolio = await PortfolioManager.get_or_create_default_portfolio(db, user_id="system_default_trader")
+
+    # Update live cash balance from Kite equity margins
+    equity_margin = kite_margins.get("equity", {}) if isinstance(kite_margins, dict) else {}
+    avail_cash = equity_margin.get("available", {}).get("live_balance")
+    if avail_cash is None:
+        avail_cash = equity_margin.get("net")
+    if avail_cash is not None:
+        portfolio.cash_balance = float(avail_cash)
+
+    # Replace holdings with authentic synced Zerodha holdings
+    await db.execute(delete(PortfolioHolding).where(PortfolioHolding.portfolio_id == portfolio.id))
+    synced = []
+    for h in kite_holdings:
+        qty = int(h.get("quantity", 0)) + int(h.get("t1_quantity", 0))
+        if qty <= 0:
+            continue
+        sym = str(h.get("tradingsymbol", "")).strip().upper()
+        avg_px = float(h.get("average_price", 0.0))
+        last_px = float(h.get("last_price", avg_px))
+        pnl = (last_px - avg_px) * qty
+        pnl_pct = ((last_px - avg_px) / avg_px * 100.0) if avg_px > 0 else 0.0
+        db.add(
+            PortfolioHolding(
+                portfolio_id=portfolio.id,
+                symbol=sym,
+                exchange=str(h.get("exchange", "NSE")).upper(),
+                quantity=qty,
+                average_entry_price=round(avg_px, 4),
+                current_market_price=round(last_px, 4),
+                unrealized_pnl=round(pnl, 2),
+                unrealized_pnl_pct=round(pnl_pct, 2),
+                sector="EQUITY",
+                entry_thesis="Synced live from Zerodha Kite Demat",
+            )
+        )
+        synced.append({"symbol": sym, "quantity": qty, "avg_price": avg_px, "last_price": last_px})
+
+    await db.commit()
+    return {
+        "status": "SYNCED",
+        "cash_balance": float(portfolio.cash_balance),
+        "synced_holdings_count": len(synced),
+        "holdings": synced,
+    }
+
+
+@router.get("/zerodha/status")
+async def get_zerodha_status():
+    """Check connectivity and authentication status for Zerodha Kite Connect."""
+    from marketmind.services.trading.adapters.zerodha_broker import ZerodhaBrokerAdapter
+    adapter = ZerodhaBrokerAdapter()
+    is_auth = await adapter.is_authenticated()
+    return {
+        "broker": "ZERODHA",
+        "api_key_configured": bool(adapter.api_key),
+        "api_secret_configured": bool(adapter.api_secret),
+        "is_authenticated": is_auth,
+        "login_url": adapter.generate_login_url() if adapter.api_key else None,
+        "redirect_url_hint": "http://localhost:8000/api/v1/trading/zerodha/callback",
+        "user": ZerodhaBrokerAdapter._shared_user_info if is_auth else None,
+    }
