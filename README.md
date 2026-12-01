@@ -40,6 +40,30 @@
 
 ![MarketMind AI - Completed Pipeline Run](docs/images/dashboard-pipeline-completed.jpg)
 
+### Agent Intelligence Modules (Live Audit Reports & Direct Agent Chat)
+Clicking any module in the bottom-left **Agent Intelligence Modules** panel opens a split-pane audit report and context-grounded direct chat with that specialized agent:
+
+1. **News Agent — SEC EDGAR, Intelligence & Social Signals**
+   - Tracks official **SEC EDGAR Filings** across monitored issuers (`10-K`, `10-Q`, `8-K`, `20-F`, `6-K`, `/A` amendments) with accession numbers and direct `View EDGAR →` links.
+   - Aggregates **Normalized Corporate & Financial News** (Marketaux, Seeking Alpha, Moneycontrol, Economic Times) with timestamps and sentiment classification, while quarantining unverified social-media rumors from confirmed facts.
+   - Includes a **Context-Grounded News Agent Chat** to query active catalysts across holdings and watchlisted equities.
+
+   ![News Agent - SEC EDGAR, Intelligence & Social Signals](docs/images/agent-news-modal.jpg)
+
+2. **Tech Agent — Quants & Technical Indicators**
+   - Runs a live **Multi-Stock Quantitative & Regime Scanner** across Indian (`INFY`, `RELIANCE`, `TCS`, `HDFCBANK`) and US (`AAPL`, `MSFT`, `NVDA`, `TSLA`) equities, reporting real-time `Price`, `Regime`, `RSI(14)`, `MACD`, `ADX`, and `Setup Status`.
+   - Displays **Focused Backtest & Simulation Audits** (70/30 chronological walk-forward validation with zero look-ahead bias and `1.5x ATR` protective stop calibration).
+   - Includes a **Context-Grounded Tech Agent Chat** for entry setups, structural levels, and invalidation triggers.
+
+   ![Tech Agent - Quants & Technical Indicators](docs/images/agent-tech-modal.jpg)
+
+3. **Finance Agent — Risk, Sizing & Devil's Advocate**
+   - Displays the live **Risk Panel Verdict** (e.g., `APPROVED WITH CONSTRAINTS`) and **Emergency Kill Switch** state (`INACTIVE` / `ACTIVE`).
+   - Audits every thesis against **7 Adversarial Thesis Challenge Checks**: *Overfitting Check*, *Sample Size Check (>10)*, *Risk-Reward Check (>1.5:1)*, *Regime Alignment*, *Social Contagion Quarantine*, *Binary Earnings Risk*, and *Liquidity Depth*.
+   - Lists **Staged Trade Proposals Awaiting Human Approval** (`STAGED_AWAITING_APPROVAL` / `EXECUTED_PAPER_TRADING`) with explicit one-click **Approve Trade** and **Reject** controls, plus a **Context-Grounded Finance Agent Chat** for portfolio risk audits, position sizing, and top risk-adjusted picks.
+
+   ![Finance Agent - Risk, Sizing & Devil's Advocate](docs/images/agent-finance-modal.jpg)
+
 ---
 
 ## 2. System Architecture
