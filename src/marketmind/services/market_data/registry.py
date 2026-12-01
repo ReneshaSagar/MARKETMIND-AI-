@@ -66,7 +66,6 @@ class MarketDataProviderRegistry:
             ZerodhaInstrumentsUniverse.is_nse_instrument(clean_sym)
             or clean_sym in KNOWN_INDIAN_SYMBOLS
             or clean_sym.endswith(".NS")
-            or exchange == "NSE"
         )
         # However, if explicitly NASDAQ/NYSE or known US ticker, it's not Indian
         if exchange in {"NASDAQ", "NYSE", "US"}:
@@ -113,7 +112,6 @@ class MarketDataProviderRegistry:
             ZerodhaInstrumentsUniverse.is_nse_instrument(clean_sym)
             or clean_sym in KNOWN_INDIAN_SYMBOLS
             or clean_sym.endswith(".NS")
-            or exchange == "NSE"
         )
         if exchange in {"NASDAQ", "NYSE", "US"}:
             is_indian = False

@@ -3243,11 +3243,15 @@ function openAgentModal(agentType) {
     renderModalAgentReport(agentType);
 
     const chatBox = document.getElementById("agentModalChatMessages");
+    const ownedNames = (userHoldings && userHoldings.length)
+        ? userHoldings.map(h => h.symbol).join(", ")
+        : "your portfolio";
+    const watchCount = (userWatchlist && userWatchlist.length) ? userWatchlist.length : 0;
     const welcomeMsg = agentType === 'finance'
-        ? "I am your Senior Portfolio Risk Officer. I'm actively monitoring our ₹1.21M equity across SBIN, INFY, and RELIANCE, enforcing our 1% per-trade risk ceiling, and reviewing staged orders."
+        ? `Monitoring live positions (${ownedNames}) and ${watchCount} watchlisted stocks. Ask for a portfolio risk audit, position sizing, or top risk-adjusted pick.`
         : agentType === 'tech'
-        ? "I am your Quantitative Technical Analyst. Tracking multi-timeframe price action, order blocks, EMA crosses, and RSI/MACD divergence across our holdings and watchlist."
-        : "I am your Regulatory Intelligence Analyst. Ingesting SEC EDGAR filings and corporate disclosures, while quarantining unverified social media hype and rumors.";
+        ? `Running live deterministic EMA/RSI/ADX/VWAP/ATR screening across ${ownedNames} and ${watchCount} watchlisted stocks. Ask for setups, levels, or invalidation triggers.`
+        : `Tracking verified Marketaux news and SEC EDGAR disclosures across ${ownedNames} and ${watchCount} watchlisted stocks (unverified rumors excluded). Ask for active catalysts.`;
 
     chatBox.innerHTML = `
         <div class="chat-bubble ai">

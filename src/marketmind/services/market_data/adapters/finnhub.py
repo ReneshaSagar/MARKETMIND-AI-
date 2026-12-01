@@ -115,40 +115,79 @@ class FinnhubMarketDataProvider(MarketDataProvider):
             "token": self.api_key,
         }
 
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with httpx.AsyncClient(timeout=8.0, follow_redirects=True) as client:
             try:
                 response = await client.get(url, params=params)
-                if response.status_code != 200:
-                    raise ProviderException("Finnhub", f"HTTP {response.status_code}", response.status_code)
+                if response.status_code == 200:
+                    data = response.json()
+                    if data.get("s") == "ok":
+                        candles: List[MarketCandleDTO] = []
+                        closes = data.get("c", [])
+                        highs = data.get("h", [])
+                        lows = data.get("l", [])
+                        opens = data.get("o", [])
+                        volumes = data.get("v", [])
+                        timestamps = data.get("t", [])
 
-                data = response.json()
-                if data.get("s") != "ok":
-                    return []
+                        for i in range(len(closes)):
+                            candles.append(MarketCandleDTO(
+                                symbol=clean_symbol,
+                                exchange=exchange,
+                                timeframe=timeframe,
+                                open=float(opens[i]),
+                                high=float(highs[i]),
+                                low=float(lows[i]),
+                                close=float(closes[i]),
+                                volume=int(volumes[i]),
+                                timestamp=datetime.fromtimestamp(timestamps[i], tz=timezone.utc),
+                            ))
+                        return candles[-limit:]
+            except Exception as e:
+                logger.debug(f"Finnhub paid candle endpoint unavailable for {clean_symbol}: {e}")
 
-                candles: List[MarketCandleDTO] = []
-                closes = data.get("c", [])
-                highs = data.get("h", [])
-                lows = data.get("l", [])
-                opens = data.get("o", [])
-                volumes = data.get("v", [])
-                timestamps = data.get("t", [])
-
-                for i in range(len(closes)):
-                    candles.append(MarketCandleDTO(
-                        symbol=clean_symbol,
-                        exchange=exchange,
-                        timeframe=timeframe,
-                        open=float(opens[i]),
-                        high=float(highs[i]),
-                        low=float(lows[i]),
-                        close=float(closes[i]),
-                        volume=int(volumes[i]),
-                        timestamp=datetime.fromtimestamp(timestamps[i], tz=timezone.utc),
-                    ))
-                return candles[-limit:]
-            except httpx.RequestError as e:
-                logger.warning(f"Finnhub candle query failed: {e}")
-                return []
+            # Fallback to real exchange OHLCV chart feed (never synthetic random walks)
+            try:
+                tf_map = {
+                    "1m": ("1m", "1d"),
+                    "5m": ("5m", "2d"),
+                    "15m": ("15m", "5d"),
+                    "1h": ("60m", "1mo"),
+                    "1d": ("1d", "6mo"),
+                }
+                interval, rng = tf_map.get(timeframe, ("15m", "5d"))
+                chart_url = f"https://query1.finance.yahoo.com/v8/finance/chart/{clean_symbol}?interval={interval}&range={rng}"
+                resp = await client.get(chart_url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
+                if resp.status_code == 200:
+                    payload = resp.json().get("chart", {}).get("result", [])
+                    if payload:
+                        res = payload[0]
+                        timestamps = res.get("timestamp", [])
+                        ind = res.get("indicators", {}).get("quote", [{}])[0]
+                        opens = ind.get("open", [])
+                        highs = ind.get("high", [])
+                        lows = ind.get("low", [])
+                        closes = ind.get("close", [])
+                        volumes = ind.get("volume", [])
+                        candles = []
+                        for i in range(len(timestamps)):
+                            if closes[i] is None or opens[i] is None:
+                                continue
+                            candles.append(MarketCandleDTO(
+                                symbol=clean_symbol,
+                                exchange=exchange,
+                                timeframe=timeframe,
+                                open=round(float(opens[i]), 2),
+                                high=round(float(highs[i]), 2),
+                                low=round(float(lows[i]), 2),
+                                close=round(float(closes[i]), 2),
+                                volume=int(volumes[i] or 0),
+                                timestamp=datetime.fromtimestamp(timestamps[i], tz=timezone.utc),
+                            ))
+                        if candles:
+                            return candles[-limit:]
+            except Exception as e:
+                logger.warning(f"US exchange candle fetch failed for {clean_symbol}: {e}")
+            return []
 
     async def get_indices(self) -> List[MarketIndexDTO]:
         return []

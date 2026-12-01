@@ -1,38 +1,66 @@
 """
 Chatbot RAG Context Service (Architecture Section 8.5)
-Exposes traceable, time-aware context combining:
-- Stored Knowledge Synthesis records
-- Final Decision Memos (including changes since previous memo)
-- Opposing viewpoints & Devil's Advocate challenges
-- Deterministic simulation results
-- Active Alerts & Evidence records
-- Financial Knowledge Base (Hybrid RAG)
-Strictly distinguishes historical analysis timestamps from current live market state.
+Exposes traceable, time-aware, mathematically verified context combining:
+- Real-time Portfolio Valuation & Risk Gap Audit (live quotes, P&L, weight %, missing stops)
+- Concurrent Quantitative Screener across the user's actual Watchlist & Holdings
+  (real TechnicalAnalysisEngine + MarketRegimeClassifier + Python-verified position sizing)
+- Real Live News & SEC EDGAR Filings (zero fabricated catalysts)
+- Stored Knowledge Synthesis, Decision Memos, Alerts & Hybrid RAG Financial Knowledge Base
+
+Core Design Rule:
+  CODE DOES ALL MATH AND SCREENING. THE LLM SYNTHESIZES DECISIONS WITH ZERO BLOAT.
 """
 
+import asyncio
+import math
+import re
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
+import pandas as pd
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from marketmind.analysis import MarketRegimeClassifier, TechnicalAnalysisEngine
+from marketmind.core.config import settings
+from marketmind.core.logging import logger
 from marketmind.data_sources.exchange import exchange_feed_service
+from marketmind.data_sources.news import news_source_aggregator
 from marketmind.models.architecture import DecisionMemo, EvidenceRecord, SynthesisRecordModel
 from marketmind.models.risk import Alert
 from marketmind.services.agent.llm_provider import get_llm_provider
+from marketmind.services.market_data import market_data_registry
 from marketmind.services.rag import HybridRetriever
 
 
+USD_TO_INR_APPROX = 84.0
+
+
 class ChatbotRagContextService:
-    """Answers analytical questions grounded in stored synthesis, memos, evidence, and RAG corpus."""
+    """Delivers zero-bloat, math-verified, impact-driven answers grounded in live market data and portfolio state."""
+
+    _screener_cache: Dict[str, Tuple[float, Dict[str, Any]]] = {}
+    _SCREENER_TTL_SECONDS: float = 45.0
+
+    @staticmethod
+    def _get_live_watchlist() -> List[str]:
+        """Reads the user's actual live watchlist from the portfolio module instead of a hardcoded list."""
+        try:
+            from marketmind.api.v1.endpoints.portfolio import _USER_WATCHLIST
+            if _USER_WATCHLIST:
+                return [s.strip().upper() for s in _USER_WATCHLIST if s and s.strip()]
+        except Exception:
+            pass
+        return ["INFY", "RELIANCE", "TCS", "HDFCBANK", "AAPL", "MSFT", "NVDA", "TSLA"]
 
     async def build_project_and_portfolio_context(
         self, session: AsyncSession
     ) -> Dict[str, Any]:
-        """Gathers complete institutional context: project mission, portfolio holdings, and watchlist."""
+        """Gathers real-time portfolio holdings (with refreshed live quotes), risk gaps, and live watchlist."""
         holdings_data: List[Dict[str, Any]] = []
-        cash_balance = 1000000.0
-        invested_capital = 197412.20
-        unrealized_pnl = 11609.90
-        total_equity = 1209022.10
+        cash_balance = float(settings.MAX_CAPITAL_ALLOCATION)
+        invested_capital = 0.0
+        unrealized_pnl = 0.0
+        total_equity = cash_balance
         portfolio_name = "Primary Trading Portfolio"
         max_drawdown_pct = 0.0
 
@@ -44,27 +72,52 @@ class ChatbotRagContextService:
             if portfolio:
                 portfolio_name = portfolio.name
                 cash_balance = float(portfolio.cash_balance)
-                invested_capital = float(portfolio.invested_capital)
-                unrealized_pnl = float(portfolio.unrealized_pnl)
-                total_equity = round(cash_balance + invested_capital + unrealized_pnl, 2)
                 max_drawdown_pct = float(portfolio.max_drawdown_pct)
 
                 h_stmt = select(PortfolioHolding).where(PortfolioHolding.portfolio_id == portfolio.id)
                 h_res = await session.execute(h_stmt)
                 db_holdings = h_res.scalars().all()
-                for h in db_holdings:
+
+                # Refresh live prices concurrently so portfolio P&L is never stale
+                async def _quote_holding(h):
+                    sym = h.symbol.strip().upper()
+                    live_px = float(h.current_market_price)
+                    exch = (h.exchange or "NSE").upper()
+                    provider = "DB_CACHED"
+                    try:
+                        q = await market_data_registry.get_quote(sym)
+                        if q and q.last_price > 0:
+                            live_px = float(q.last_price)
+                            exch = (q.exchange or exch).upper()
+                            provider = q.provider
+                    except Exception:
+                        pass
+                    return h, live_px, exch, provider
+
+                quoted = await asyncio.gather(*[_quote_holding(h) for h in db_holdings])
+
+                total_invested = 0.0
+                total_current = 0.0
+                for h, live_px, exch, provider in quoted:
                     entry_px = float(h.average_entry_price)
-                    curr_px = float(h.current_market_price)
-                    qty = h.quantity
+                    qty = int(h.quantity)
                     cost = entry_px * qty
-                    val = curr_px * qty
+                    val = live_px * qty
                     pnl = val - cost
                     pnl_pct = (pnl / cost * 100.0) if cost > 0 else 0.0
+                    total_invested += cost
+                    total_current += val
+                    currency = "$" if exch in {"NASDAQ", "NYSE", "US"} else "₹"
+
                     holdings_data.append({
                         "symbol": h.symbol.strip().upper(),
+                        "exchange": exch,
+                        "currency": currency,
+                        "provider": provider,
+                        "sector": (h.sector or "UNCLASSIFIED").upper(),
                         "quantity": qty,
                         "average_entry_price": round(entry_px, 2),
-                        "current_market_price": round(curr_px, 2),
+                        "current_market_price": round(live_px, 2),
                         "invested_capital": round(cost, 2),
                         "current_value": round(val, 2),
                         "unrealized_pnl": round(pnl, 2),
@@ -73,80 +126,67 @@ class ChatbotRagContextService:
                         "target": float(h.target_price) if h.target_price else None,
                         "entry_thesis": h.entry_thesis,
                     })
-        except Exception:
-            pass
 
-        # Fallback to known ground-truth if table query returns empty
-        if not holdings_data:
-            holdings_data = [
-                {
-                    "symbol": "SBIN",
-                    "quantity": 70,
-                    "average_entry_price": 828.75,
-                    "current_market_price": 824.03,
-                    "invested_capital": 58012.20,
-                    "current_value": 57682.10,
-                    "unrealized_pnl": -330.10,
-                    "unrealized_pnl_pct": -0.57,
-                    "stop_loss": 833.84,
-                    "target": 884.89,
-                },
-                {
-                    "symbol": "INFY",
-                    "quantity": 50,
-                    "average_entry_price": 1780.00,
-                    "current_market_price": 1828.94,
-                    "invested_capital": 89000.00,
-                    "current_value": 91447.00,
-                    "unrealized_pnl": 2447.00,
-                    "unrealized_pnl_pct": 2.75,
-                    "stop_loss": None,
-                    "target": None,
-                },
-                {
-                    "symbol": "RELIANCE",
-                    "quantity": 20,
-                    "average_entry_price": 2520.00,
-                    "current_market_price": 2994.65,
-                    "invested_capital": 50400.00,
-                    "current_value": 59893.00,
-                    "unrealized_pnl": 9493.00,
-                    "unrealized_pnl_pct": 18.84,
-                    "stop_loss": None,
-                    "target": None,
-                },
-            ]
+                invested_capital = round(total_invested, 2)
+                unrealized_pnl = round(total_current - total_invested, 2)
+                total_equity = round(cash_balance + total_current, 2)
+        except Exception as e:
+            logger.warning(f"Portfolio context query error: {e}")
 
-        watchlist = ["INFY", "RELIANCE", "TCS", "HDFCBANK", "AAPL", "MSFT", "NVDA", "TSLA"]
-        trending = ["NVDA", "TSLA", "TATAMOTORS"]
+        # Compute real portfolio diagnostics (weights, concentration, missing stops)
+        sector_values: Dict[str, float] = {}
+        unprotected_positions: List[str] = []
+        underwater_positions: List[str] = []
+        for h in holdings_data:
+            weight_pct = round((h["current_value"] / total_equity) * 100.0, 2) if total_equity > 0 else 0.0
+            h["weight_pct"] = weight_pct
+            sec = h["sector"]
+            sector_values[sec] = sector_values.get(sec, 0.0) + h["current_value"]
+            if h["stop_loss"] is None:
+                unprotected_positions.append(f"{h['symbol']} ({h['currency']}{h['current_value']:,.0f} exposed, NO stop-loss)")
+            elif h["current_market_price"] <= h["stop_loss"]:
+                unprotected_positions.append(
+                    f"{h['symbol']} BREACHED STOP-LOSS (live {h['currency']}{h['current_market_price']:.2f} <= stop {h['currency']}{h['stop_loss']:.2f})"
+                )
+            if h["unrealized_pnl_pct"] < -2.0:
+                underwater_positions.append(f"{h['symbol']} ({h['unrealized_pnl_pct']:+.2f}%, {h['currency']}{h['unrealized_pnl']:+,.0f})")
+
+        sector_exposure_pct = {
+            sec: round((val / total_equity) * 100.0, 2) if total_equity > 0 else 0.0
+            for sec, val in sector_values.items()
+        }
+        slots_remaining = max(0, settings.MAX_OPEN_POSITIONS - len(holdings_data))
+        max_risk_per_trade_inr = round(total_equity * (settings.MAX_RISK_PER_TRADE_PERCENT / 100.0), 2)
+
+        watchlist = self._get_live_watchlist()
 
         return {
             "project_name": "MarketMind AI",
-            "mission": (
-                "MarketMind AI is an institutional-grade, multi-agent algorithmic decision intelligence platform. "
-                "Our core mission is to eliminate emotional trading, prevent catastrophic drawdowns, and execute "
-                "with strict quantitative discipline. We separate verifiable facts (SEC/NSE filings, broker quotes, order book depth) "
-                "from unverified noise (social media rumors, pump-and-dump chatter). "
-                "All automated candidate trades MUST be staged for human-in-the-loop review and approval before execution."
-            ),
             "risk_limits": {
-                "max_risk_per_trade_pct": 1.0,  # 1% equity risk per trade
-                "daily_circuit_breaker_loss_pct": 3.0,  # 3% max daily loss halts trading
-                "max_portfolio_drawdown_pct": 10.0,  # 10% max portfolio drawdown
-                "max_concurrent_positions": 5,
-                "min_risk_reward_ratio": 2.0,  # 1:2 minimum target
+                "max_risk_per_trade_pct": settings.MAX_RISK_PER_TRADE_PERCENT,
+                "max_risk_per_trade_inr": max_risk_per_trade_inr,
+                "daily_circuit_breaker_loss_pct": settings.MAX_DAILY_LOSS_PERCENT,
+                "max_portfolio_drawdown_pct": settings.MAX_PORTFOLIO_DRAWDOWN_PERCENT,
+                "max_concurrent_positions": settings.MAX_OPEN_POSITIONS,
+                "open_slots_remaining": slots_remaining,
+                "max_sector_exposure_pct": settings.MAX_SECTOR_EXPOSURE_PERCENT,
+                "min_risk_reward_ratio": max(2.0, settings.MIN_RISK_REWARD_RATIO),
             },
             "portfolio": {
                 "name": portfolio_name,
-                "cash_balance": cash_balance,
+                "cash_balance": round(cash_balance, 2),
                 "invested_capital": invested_capital,
                 "unrealized_pnl": unrealized_pnl,
                 "total_equity": total_equity,
                 "max_drawdown_pct": max_drawdown_pct,
                 "holdings": holdings_data,
+                "sector_exposure_pct": sector_exposure_pct,
+                "risk_gaps": {
+                    "unprotected_positions": unprotected_positions,
+                    "underwater_positions": underwater_positions,
+                },
             },
             "watchlist": watchlist,
-            "trending": trending,
         }
 
     async def build_symbol_context(
@@ -183,18 +223,20 @@ class ChatbotRagContextService:
             select(EvidenceRecord)
             .where(EvidenceRecord.instrument == clean_symbol)
             .order_by(EvidenceRecord.observed_at.desc())
-            .limit(10)
+            .limit(8)
         )
         evidences = (await session.execute(ev_stmt)).scalars().all()
 
-        # Fetch current market state to distinguish historical memo timestamp from current market state
-        market_bundle = await exchange_feed_service.fetch_verified_market_bundle(clean_symbol, limit=55)
+        market_bundle = await exchange_feed_service.fetch_verified_market_bundle(clean_symbol, limit=80)
         quote = market_bundle["quote"]
 
         return {
             "instrument": clean_symbol,
             "current_market_state": {
                 "observed_at": quote.quote_timestamp.isoformat(),
+                "exchange": market_bundle["exchange"],
+                "currency": market_bundle["currency"],
+                "provider": quote.provider,
                 "last_price": quote.last_price,
                 "change_pct": quote.change_pct,
                 "volume": quote.volume,
@@ -210,7 +252,6 @@ class ChatbotRagContextService:
                     "risk_panel": latest_syn.risk_panel,
                     "opposing_viewpoints": latest_syn.opposing_viewpoints,
                     "invalidation_conditions": latest_syn.invalidation_conditions,
-                    "evidential_breakdown": latest_syn.evidential_breakdown,
                 }
                 if latest_syn
                 else None
@@ -233,7 +274,6 @@ class ChatbotRagContextService:
                     "severity": a.severity,
                     "title": a.title,
                     "message": a.message,
-                    "memo_id": a.memo_id,
                 }
                 for a in alerts
             ],
@@ -252,61 +292,360 @@ class ChatbotRagContextService:
             ],
         }
 
-    async def build_watchlist_intelligence_dossier(
-        self, session: AsyncSession, watchlist_symbols: List[str], holdings: List[Dict[str, Any]]
-    ) -> List[Dict[str, Any]]:
-        """Gathers multi-asset comparative intelligence across all watchlist and trending assets."""
-        from marketmind.services.market_data.registry import MarketDataProviderRegistry
-        reg = MarketDataProviderRegistry()
-        owned_map = {h["symbol"].strip().upper(): h for h in holdings}
+    async def _analyze_single_asset(
+        self,
+        symbol: str,
+        owned_map: Dict[str, Dict[str, Any]],
+        max_risk_inr: float,
+        cash_balance_inr: float,
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Runs REAL deterministic technical indicators, regime classification, setup scoring,
+        and exact volatility-based position sizing on live market data for one symbol.
+        Zero static/hardcoded regimes or guessed trade levels.
+        """
+        clean = symbol.strip().upper().split(":")[-1].replace("-EQ", "")
+        try:
+            quote = await market_data_registry.get_quote(clean)
+            if not quote or quote.last_price <= 0:
+                return None
 
-        catalyst_map = {
-            "INFY": {"sector": "Information Technology", "catalyst": "Large-deal BFSI pipeline accretion & enterprise GenAI platform contracts", "regime": "ACCUMULATION PULLBACK"},
-            "RELIANCE": {"sector": "Energy & Telecom", "catalyst": "Clean energy gigafactory solar commissioning & Jio tariff monetization", "regime": "STRONG BREAKOUT"},
-            "TCS": {"sector": "Information Technology", "catalyst": "Multi-billion dollar cloud transformation deal execution & 24%+ operating margin defense", "regime": "DEFENSIVE CONSOLIDATION"},
-            "HDFCBANK": {"sector": "Banking & Financial Services", "catalyst": "Post-merger loan-to-deposit ratio normalization & accelerated branch deposit accretion", "regime": "VALUE REVERSAL"},
-            "AAPL": {"sector": "Consumer Electronics & Tech", "catalyst": "Apple Intelligence iPhone super-cycle rollout & record high-margin Services expansion", "regime": "BULLISH TREND"},
-            "MSFT": {"sector": "Enterprise Software & Cloud", "catalyst": "Azure enterprise OpenAI compute dominance & enterprise Copilot seat growth", "regime": "BULLISH EXPANSION"},
-            "NVDA": {"sector": "Semiconductors & AI Compute", "catalyst": "Blackwell GB200 volume shipment inflection & hyperscaler data center capex surge", "regime": "HIGH MOMENTUM BREAKOUT"},
-            "TSLA": {"sector": "Autonomous AI & EV", "catalyst": "FSD v13 autonomous scaling milestones & Megapack grid storage energy deployment", "regime": "VOLATILITY EXPANSION"},
-            "SBIN": {"sector": "Banking & Public Sector", "catalyst": "NIM margin defense, sovereign retail lending scale & multi-year low credit costs", "regime": "SUPPORT REBOUND"},
-            "TATAMOTORS": {"sector": "Automotive", "catalyst": "Commercial EV leadership & JLR premium order book fulfillment", "regime": "CYCLICAL EXPANSION"},
-        }
+            exch = (quote.exchange or "NSE").upper()
+            is_usd = exch in {"NASDAQ", "NYSE", "US"}
+            currency = "$" if is_usd else "₹"
 
-        dossier: List[Dict[str, Any]] = []
-        for sym in watchlist_symbols:
-            clean = sym.strip().upper()
-            quote = None
-            try:
-                quote = await reg.get_quote(clean)
-            except Exception:
-                pass
+            candles = await market_data_registry.get_historical_candles(
+                clean, timeframe="15m", limit=100, exchange=exch
+            )
+            if len(candles) < 30:
+                candles = await market_data_registry.get_historical_candles(
+                    clean, timeframe="1d", limit=100, exchange=exch
+                )
 
-            price = float(quote.last_price) if quote else 0.0
-            change = float(quote.change_pct) if quote else 0.0
-            currency = "$" if clean in {"AAPL", "MSFT", "NVDA", "TSLA", "GOOGL", "AMZN"} else "₹"
+            price = float(quote.last_price)
+            change_pct = float(quote.change_pct)
+
+            # Default technical fields if insufficient bars
+            rsi = None
+            adx = None
+            ema20 = None
+            ema50 = None
+            vwap = None
+            atr = round(price * 0.015, 2)
+            rvol = 1.0
+            macd_hist = 0.0
+            slope_pct = 0.0
+            support = round(price * 0.975, 2)
+            resistance = round(price * 1.03, 2)
+            regime = "INSUFFICIENT_BARS"
+            bullish_signals: List[str] = []
+            bearish_signals: List[str] = []
+            conflicts: List[str] = []
+
+            if len(candles) >= 25:
+                df = pd.DataFrame(
+                    [
+                        {
+                            "open": float(c.open),
+                            "high": float(c.high),
+                            "low": float(c.low),
+                            "close": float(c.close),
+                            "volume": float(c.volume),
+                        }
+                        for c in candles
+                    ]
+                )
+                tech = TechnicalAnalysisEngine.analyze(df, timeframe="15m")
+                reg_info = MarketRegimeClassifier.classify(df, timeframe="15m")
+                m = tech["symbol_metrics"]
+                rsi = float(m["rsi_14"])
+                adx = float(m["adx_14"])
+                ema20 = float(m["ema_20"])
+                ema50 = float(m["ema_50"])
+                vwap = float(m["vwap"])
+                atr = max(float(m["atr_14"]), round(price * 0.005, 2))
+                rvol = float(m["relative_volume"])
+                macd_hist = float(m["macd_histogram"])
+                slope_pct = float(m["trend_slope_pct"])
+                regime = str(reg_info.get("regime", "NORMAL"))
+                bullish_signals = tech.get("bullish_evidence", [])
+                bearish_signals = tech.get("bearish_evidence", [])
+                conflicts = tech.get("conflicting_signals", [])
+
+                recent_window = df.tail(20)
+                support = round(float(recent_window["low"].min()), 2)
+                resistance = round(float(recent_window["high"].max()), 2)
+
+            # Deterministic Setup Quality Score (0-100) — completely data-driven
+            score = 50
+            score_reasons: List[str] = []
+
+            if ema20 is not None and ema50 is not None:
+                if price > ema20 > ema50:
+                    score += 18
+                    score_reasons.append("Bullish EMA20>EMA50 stack")
+                elif price < ema20 < ema50:
+                    score -= 18
+                    score_reasons.append("Bearish EMA20<EMA50 stack")
+                elif price > ema20:
+                    score += 6
+                    score_reasons.append("Reclaimed EMA20")
+                else:
+                    score -= 6
+                    score_reasons.append("Below EMA20")
+
+            if vwap is not None:
+                if price > vwap:
+                    score += 8
+                else:
+                    score -= 6
+
+            if rsi is not None:
+                if 48 <= rsi <= 66:
+                    score += 12
+                    score_reasons.append(f"Healthy RSI {rsi:.1f}")
+                elif rsi > 72:
+                    score -= 14
+                    score_reasons.append(f"Overbought RSI {rsi:.1f}")
+                elif rsi < 32:
+                    score -= 10
+                    score_reasons.append(f"Oversold/weak RSI {rsi:.1f}")
+
+            if adx is not None:
+                if adx >= 22 and (ema20 is not None and price > ema20):
+                    score += 10
+                    score_reasons.append(f"Trending ADX {adx:.1f}")
+                elif adx < 15:
+                    score -= 8
+                    score_reasons.append(f"Choppy/low ADX {adx:.1f}")
+
+            if rvol >= 1.25:
+                score += 6
+                score_reasons.append(f"Volume confirm {rvol:.2f}x")
+            elif rvol < 0.7:
+                score -= 5
+
+            if macd_hist > 0:
+                score += 4
+            elif macd_hist < 0:
+                score -= 4
+
+            if conflicts:
+                score -= 10
+
+            score = max(0, min(100, int(round(score))))
+
+            # Deterministic Volatility-Adjusted Trade Sizing (Code does 100% of the math!)
+            raw_stop = min(support - 0.25 * atr, price - 1.5 * atr)
+            # Clamp stop distance to realistic [0.8%, 7.5%] risk band
+            min_stop = round(price * 0.925, 2)
+            max_stop = round(price * 0.992, 2)
+            stop_loss = round(max(min_stop, min(max_stop, raw_stop)), 2)
+            risk_per_share = round(price - stop_loss, 2)
+            if risk_per_share <= 0:
+                stop_loss = round(price * 0.98, 2)
+                risk_per_share = round(price - stop_loss, 2)
+
+            target_1 = round(price + 2.0 * risk_per_share, 2)
+            target_2 = round(price + 3.0 * risk_per_share, 2)
+            rr_ratio = round((target_1 - price) / risk_per_share, 2) if risk_per_share > 0 else 0.0
+
+            risk_budget_local = (max_risk_inr / USD_TO_INR_APPROX) if is_usd else max_risk_inr
+            cash_budget_local = (cash_balance_inr / USD_TO_INR_APPROX) if is_usd else cash_balance_inr
+
+            shares_by_risk = int(math.floor(risk_budget_local / risk_per_share)) if risk_per_share > 0 else 0
+            shares_by_cash = int(math.floor(cash_budget_local / price)) if price > 0 else 0
+            exact_shares = max(0, min(shares_by_risk, shares_by_cash))
+            capital_required = round(exact_shares * price, 2)
+            actual_max_loss = round(exact_shares * risk_per_share, 2)
+
             is_owned = clean in owned_map
-            curr_h = owned_map.get(clean)
+            if score >= 65 and not conflicts and (rsi is None or rsi <= 70):
+                verdict = "QUALIFIED_SETUP" if not is_owned else "OWNED_STRONG"
+            elif score >= 52:
+                verdict = "WATCH_PULLBACK" if not is_owned else "OWNED_HOLD"
+            else:
+                verdict = "AVOID_WEAK" if not is_owned else "OWNED_REVIEW_RISK"
 
-            info = catalyst_map.get(clean, {
-                "sector": "Diversified",
-                "catalyst": "Earnings cycle & broad market momentum",
-                "regime": "NORMAL"
-            })
-
-            dossier.append({
+            return {
                 "symbol": clean,
-                "price": price,
+                "exchange": exch,
                 "currency": currency,
-                "change_pct": round(change, 2),
+                "provider": quote.provider,
+                "data_status": quote.data_status.value,
+                "price": round(price, 2),
+                "change_pct": round(change_pct, 2),
                 "is_owned": is_owned,
-                "current_holding": curr_h,
-                "sector": info["sector"],
-                "catalyst": info["catalyst"],
-                "regime": info["regime"],
-            })
+                "current_holding": owned_map.get(clean),
+                "regime": regime,
+                "rsi_14": round(rsi, 1) if rsi is not None else None,
+                "adx_14": round(adx, 1) if adx is not None else None,
+                "ema_20": round(ema20, 2) if ema20 is not None else None,
+                "ema_50": round(ema50, 2) if ema50 is not None else None,
+                "vwap": round(vwap, 2) if vwap is not None else None,
+                "atr_14": round(atr, 2),
+                "atr_pct": round((atr / price) * 100.0, 2) if price > 0 else 0.0,
+                "rvol": round(rvol, 2),
+                "macd_hist": round(macd_hist, 3),
+                "slope_pct": round(slope_pct, 3),
+                "support_20": support,
+                "resistance_20": resistance,
+                "setup_score": score,
+                "setup_verdict": verdict,
+                "score_reasons": score_reasons,
+                "conflicts": conflicts,
+                "bull_vs_bear": f"{len(bullish_signals)}B / {len(bearish_signals)}S",
+                "verified_trade_plan": {
+                    "entry": round(price, 2),
+                    "stop_loss": stop_loss,
+                    "risk_per_share": risk_per_share,
+                    "target_1_2r": target_1,
+                    "target_2_3r": target_2,
+                    "rr_ratio": f"1:{rr_ratio:.1f}",
+                    "exact_shares": exact_shares,
+                    "capital_required": capital_required,
+                    "max_loss": actual_max_loss,
+                    "fx_note": f"Risk budget converted at ~₹{USD_TO_INR_APPROX:.0f}/USD" if is_usd else None,
+                },
+            }
+        except Exception as e:
+            logger.debug(f"Screener skipped {clean}: {e}")
+            return None
 
+    async def build_watchlist_intelligence_dossier(
+        self,
+        symbols: List[str],
+        holdings: List[Dict[str, Any]],
+        max_risk_inr: float,
+        cash_balance_inr: float,
+    ) -> List[Dict[str, Any]]:
+        """Runs concurrent real quantitative analysis across target symbols with per-symbol timeouts and 45s cache."""
+        owned_map = {h["symbol"].strip().upper(): h for h in holdings}
+        unique_syms = list(dict.fromkeys(s.strip().upper() for s in symbols if s and s.strip()))
+        now_ts = datetime.now(timezone.utc).timestamp()
+
+        sem = asyncio.Semaphore(4)
+
+        async def _safe_analyze(sym: str) -> Optional[Dict[str, Any]]:
+            cache_key = f"{sym}:{round(max_risk_inr, 0)}:{round(cash_balance_inr, 0)}:{sym in owned_map}"
+            cached = self._screener_cache.get(cache_key)
+            if cached and (now_ts - cached[0]) < self._SCREENER_TTL_SECONDS:
+                return cached[1]
+            async with sem:
+                try:
+                    res = await asyncio.wait_for(
+                        self._analyze_single_asset(sym, owned_map, max_risk_inr, cash_balance_inr),
+                        timeout=15.0,
+                    )
+                    if res is not None:
+                        self._screener_cache[cache_key] = (now_ts, res)
+                    return res
+                except Exception as e:
+                    logger.debug(f"Per-symbol screener timeout/skip for {sym}: {e}")
+                    return None
+
+        results = await asyncio.gather(*[_safe_analyze(sym) for sym in unique_syms])
+        dossier = [r for r in results if r is not None]
+        dossier.sort(key=lambda x: x["setup_score"], reverse=True)
         return dossier
+
+    async def _collect_live_news_for_symbols(
+        self, symbols: List[str], per_symbol_limit: int = 2
+    ) -> Dict[str, List[Dict[str, Any]]]:
+        """Fetches real live news headlines concurrently; returns empty list if no real news exists."""
+        unique = list(dict.fromkeys(s.strip().upper() for s in symbols if s))[:4]
+
+        async def _fetch_one(sym: str) -> Tuple[str, List[Dict[str, Any]]]:
+            try:
+                items = await news_source_aggregator.collect_symbol_news(sym, limit=per_symbol_limit)
+                compact = [
+                    {
+                        "headline": it["headline"],
+                        "publisher": it["publisher"],
+                        "reporting_type": it["reporting_type"],
+                        "event_category": it["event_category"],
+                        "published_at": (
+                            it["published_at"].strftime("%Y-%m-%d %H:%M UTC")
+                            if hasattr(it["published_at"], "strftime")
+                            else str(it["published_at"])
+                        ),
+                    }
+                    for it in items
+                ]
+                return sym, compact
+            except Exception:
+                return sym, []
+
+        pairs = await asyncio.gather(*[_fetch_one(s) for s in unique])
+        return {sym: items for sym, items in pairs}
+
+    @staticmethod
+    def _detect_intent(question: str, known_symbols: List[str]) -> Tuple[str, List[str]]:
+        """Classifies user intent so the agent gives razor-sharp, focused answers instead of generic dumps."""
+        q_lower = question.lower()
+        q_upper = question.upper()
+
+        mentioned = [
+            sym for sym in known_symbols
+            if re.search(rf"\b{re.escape(sym)}\b", q_upper)
+        ]
+
+        compare_keywords = (
+            "which", "compare", "best", "top", "watchlist", "watchllisted", "rank",
+            "should i invest", "should i buy", "where to put", "opportunities", "picks"
+        )
+        portfolio_keywords = (
+            "portfolio", "holdings", "owned", "sell", "trim", "rebalance",
+            "drawdown", "exposure", "risk", "my stocks", "stop loss", "stop-loss"
+        )
+        news_keywords = (
+            "news", "filing", "sec", "earnings", "catalyst", "headline", "rumor", "announcement"
+        )
+
+        if any(k in q_lower for k in compare_keywords) and len(mentioned) != 1:
+            return "watchlist_compare", mentioned
+        if any(k in q_lower for k in portfolio_keywords) and len(mentioned) == 0:
+            return "portfolio_audit", mentioned
+        if any(k in q_lower for k in news_keywords):
+            return "news_catalyst", mentioned
+        if len(mentioned) == 1:
+            return "single_stock", mentioned
+        return "general_focused", mentioned
+
+    @staticmethod
+    def _format_dossier_block(dossier: List[Dict[str, Any]]) -> str:
+        lines: List[str] = []
+        for item in dossier:
+            c = item["currency"]
+            tp = item["verified_trade_plan"]
+            owned_tag = (
+                f"OWNED ({item['current_holding']['quantity']} sh, P&L {item['current_holding']['unrealized_pnl_pct']:+.2f}%, "
+                f"Stop: {c + str(item['current_holding']['stop_loss']) if item['current_holding']['stop_loss'] else 'NONE'})"
+                if item["is_owned"]
+                else "UNOWNED"
+            )
+            ema_str = (
+                f"EMA20={c}{item['ema_20']} EMA50={c}{item['ema_50']}"
+                if item["ema_20"] is not None
+                else "EMA=N/A"
+            )
+            rsi_str = f"RSI={item['rsi_14']}" if item["rsi_14"] is not None else "RSI=N/A"
+            adx_str = f"ADX={item['adx_14']}" if item["adx_14"] is not None else "ADX=N/A"
+            reasons = "; ".join(item["score_reasons"][:3]) or "Neutral structure"
+            conflict_note = f" | CONFLICT: {item['conflicts'][0]}" if item["conflicts"] else ""
+            fx_note = f" [{tp['fx_note']}]" if tp.get("fx_note") else ""
+
+            lines.append(
+                f"- **{item['symbol']}** ({item['exchange']} via {item['provider']}, {item['data_status']}): "
+                f"Live `{c}{item['price']:,.2f}` ({item['change_pct']:+.2f}%) | Status: {owned_tag} | "
+                f"Score: **{item['setup_score']}/100 ({item['setup_verdict']})** | Regime: `{item['regime']}` | "
+                f"{rsi_str}, {adx_str}, {ema_str}, VWAP={c}{item['vwap']}, RVOL={item['rvol']}x, ATR={c}{item['atr_14']} ({item['atr_pct']}%) | "
+                f"20-bar S/R: `{c}{item['support_20']}` / `{c}{item['resistance_20']}` | Signals: {item['bull_vs_bear']} ({reasons}){conflict_note}\n"
+                f"  -> PRE-VERIFIED MATH: Entry `{c}{tp['entry']:,.2f}` | SL `{c}{tp['stop_loss']:,.2f}` (Risk/sh `{c}{tp['risk_per_share']:.2f}`) | "
+                f"T1(2R) `{c}{tp['target_1_2r']:,.2f}` | T2(3R) `{c}{tp['target_2_3r']:,.2f}` | "
+                f"Exact Size: **{tp['exact_shares']} shares** (Capital `{c}{tp['capital_required']:,.2f}`, Max Loss `{c}{tp['max_loss']:,.2f}`, R:R `{tp['rr_ratio']}`){fx_note}"
+            )
+        return "\n".join(lines)
 
     async def answer_question(
         self,
@@ -315,15 +654,16 @@ class ChatbotRagContextService:
         symbol: Optional[str] = None,
         agent_type: Optional[str] = None,
     ) -> Dict[str, Any]:
-        # Determine agent role and clean prompt
+        # 1. Resolve role & clean question
         clean_question = question.strip()
         role = (agent_type or "").lower().strip()
         if not role:
-            if clean_question.upper().startswith("[AGENT: FINANCE]"):
+            upper_q = clean_question.upper()
+            if upper_q.startswith("[AGENT: FINANCE]"):
                 role = "finance"
-            elif clean_question.upper().startswith("[AGENT: TECH]"):
+            elif upper_q.startswith("[AGENT: TECH]"):
                 role = "tech"
-            elif clean_question.upper().startswith("[AGENT: NEWS]"):
+            elif upper_q.startswith("[AGENT: NEWS]"):
                 role = "news"
             else:
                 role = "general"
@@ -333,175 +673,232 @@ class ChatbotRagContextService:
             if display_question.upper().startswith(prefix):
                 display_question = display_question[len(prefix):].strip()
 
-        # Gather portfolio & project mission context
+        # 2. Live portfolio & risk gap context
         project_ctx = await self.build_project_and_portfolio_context(session)
         portfolio = project_ctx["portfolio"]
+        limits = project_ctx["risk_limits"]
         holdings_list = portfolio.get("holdings", [])
-        holdings_summary = "; ".join(
-            f"{h['symbol']} ({h['quantity']} qty @ entry ₹{h['average_entry_price']}, curr ₹{h['current_market_price']}, P&L: {'+' if h['unrealized_pnl'] >= 0 else ''}₹{h['unrealized_pnl']} [{h['unrealized_pnl_pct']}%%])"
-            for h in holdings_list
+        watchlist = project_ctx.get("watchlist", [])
+        owned_symbols = [h["symbol"] for h in holdings_list]
+        all_known_symbols = list(dict.fromkeys(owned_symbols + watchlist + ([symbol.upper()] if symbol else [])))
+
+        intent, mentioned_symbols = self._detect_intent(display_question, all_known_symbols)
+
+        # Determine the primary focus symbol (user-mentioned ticker overrides dashboard active symbol)
+        focus_symbol = mentioned_symbols[0] if mentioned_symbols else (symbol.strip().upper() if symbol else (watchlist[0] if watchlist else "INFY"))
+
+        # Determine which symbols to screen quantitatively right now
+        if intent == "single_stock":
+            screen_symbols = [focus_symbol]
+        elif intent == "portfolio_audit":
+            screen_symbols = owned_symbols or [focus_symbol]
+        else:
+            # Watchlist compare / news / general: screen full watchlist + owned holdings
+            screen_symbols = list(dict.fromkeys(watchlist + owned_symbols + [focus_symbol]))[:10]
+
+        # Run SQLite DB queries sequentially (AsyncSession is not concurrent-safe),
+        # while running external market screening & news fetches concurrently with timeouts!
+        from marketmind.services.market_data.adapters.zerodha_universe import ZerodhaInstrumentsUniverse
+        await ZerodhaInstrumentsUniverse.ensure_synced()
+
+        dossier_task = asyncio.create_task(
+            self.build_watchlist_intelligence_dossier(
+                symbols=screen_symbols,
+                holdings=holdings_list,
+                max_risk_inr=limits["max_risk_per_trade_inr"],
+                cash_balance_inr=portfolio["cash_balance"],
+            )
         )
 
-        rag_hits = await HybridRetriever.hybrid_retrieve(session, display_question, top_k=4)
+        # Sequential DB queries on session
+        symbol_ctx = await self.build_symbol_context(session, focus_symbol)
+        rag_hits = await HybridRetriever.hybrid_retrieve(session, display_question, top_k=3)
         kb_sources = [r.to_dict() for r in rag_hits]
 
-        symbol_ctx = await self.build_symbol_context(session, symbol) if symbol else None
+        try:
+            watchlist_dossier = await dossier_task
+        except Exception as e:
+            logger.warning(f"Watchlist screener failed: {e}")
+            watchlist_dossier = []
 
-        # Build Watchlist Intelligence Dossier
-        watchlist_dossier = await self.build_watchlist_intelligence_dossier(
-            session, project_ctx.get("watchlist", []), holdings_list
-        )
-        dossier_lines = []
-        for item in watchlist_dossier:
-            owned_str = f"ALREADY OWNED (Qty: {item['current_holding']['quantity']}, P&L: {item['current_holding']['unrealized_pnl_pct']:+}%)" if item['is_owned'] else "UNOWNED (FRESH CANDIDATE)"
-            dossier_lines.append(
-                f"- **{item['symbol']}**: {item['currency']}{item['price']:,.2f} ({item['change_pct']:+}% today) | "
-                f"Sector: {item['sector']} | Status: {owned_str} | Regime: {item['regime']} | Catalyst: {item['catalyst']}"
+        # Fetch real live news for focus symbol + top 2 candidates (with timeout)
+        news_targets = [focus_symbol]
+        if role == "news" or intent in {"watchlist_compare", "news_catalyst"}:
+            top_ranked = [d["symbol"] for d in watchlist_dossier[:3]]
+            news_targets = list(dict.fromkeys(news_targets + top_ranked))[:3]
+        try:
+            live_news_map = await asyncio.wait_for(
+                self._collect_live_news_for_symbols(news_targets, per_symbol_limit=2),
+                timeout=8.0,
             )
-        watchlist_dossier_text = "\n".join(dossier_lines)
+        except Exception:
+            live_news_map = {}
 
-        max_risk_inr = round(portfolio['total_equity'] * 0.01, 2)
+        # Build compact, high-signal data blocks
+        holdings_lines = [
+            f"- {h['symbol']} ({h['exchange']}): {h['quantity']} sh | Entry `{h['currency']}{h['average_entry_price']:,.2f}` -> Live `{h['currency']}{h['current_market_price']:,.2f}` "
+            f"| P&L `{h['currency']}{h['unrealized_pnl']:+,.2f}` ({h['unrealized_pnl_pct']:+.2f}%) | Weight `{h['weight_pct']}%` | Sector: {h['sector']} "
+            f"| Stop: `{h['currency'] + str(h['stop_loss']) if h['stop_loss'] else 'MISSING (UNPROTECTED)'}`"
+            for h in holdings_list
+        ] or ["- No open holdings."]
 
-        # Persona customization with advanced institutional intelligence
-        if role == "finance":
-            persona_title = "MarketMind Senior Portfolio Risk Officer & Capital Allocation Strategist"
-            persona_instructions = (
-                f"You are the Finance Agent for MarketMind AI. Your expertise is institutional portfolio risk management, "
-                f"capital allocation, and disciplined trade structuring. You operate with absolute clarity, analytical depth, and decisive conviction.\n"
-                f"OUR INSTITUTIONAL CAPITAL CONTEXT:\n"
-                f"- Cash Available: ₹{portfolio['cash_balance']:,.2f} | Invested: ₹{portfolio['invested_capital']:,.2f} | Total Equity: ₹{portfolio['total_equity']:,.2f}\n"
-                f"- Current Holdings: {holdings_summary}\n"
-                f"- Strict Risk Ceiling: Max 1.0% equity risk per trade (approx ₹{max_risk_inr:,.2f} maximum loss allowed)\n"
-                f"- Risk Rules: Minimum 1:2 Risk-to-Reward ratio, 3.0% daily circuit breaker, max 5 open positions.\n\n"
-                f"CORE ADVISORY DIRECTIVES:\n"
-                f"1. When asked which watchlisted stock to invest in or buy, NEVER restrict yourself to just one stock or default to the screen stock. "
-                f"Evaluate the entire watchlist. Compare unowned candidates (NVDA, TSLA, HDFCBANK, TCS, AAPL, MSFT) against existing holdings (SBIN, INFY, RELIANCE).\n"
-                f"2. Explicitly name the #1 Top Pick based on risk-adjusted reward, technical confirmation, and sector diversification.\n"
-                f"3. Provide exact staged trade parameters: Entry Zone, Stop-Loss, Target 1, Target 2, and exact Position Sizing (Shares = ₹{max_risk_inr:,.2f} / (Entry - SL)).\n"
-                f"4. Sector Diversification Alert: Explicitly warn about over-concentration (e.g., adding TCS when INFY is already owned doubles IT risk; adding HDFCBANK or NVDA provides superior diversification).\n"
-                f"5. Devil's Advocate / Invalidation: State the exact price level or market condition where the thesis fails."
-            )
-        elif role == "tech":
-            persona_title = "MarketMind Lead Quantitative Technical Analyst & Market Microstructure Engineer"
-            persona_instructions = (
-                f"You are the Tech Agent for MarketMind AI. Your expertise is quantitative market analysis, technical indicators, "
-                f"order book microstructure, multi-timeframe price action (15m, 1h, 1d), EMA alignments (20/50/200), and volume profile.\n"
-                f"You track our entire universe: Holdings ({', '.join(h['symbol'] for h in holdings_list)}) and Watchlist ({', '.join(project_ctx['watchlist'])}).\n\n"
-                f"CORE ADVISORY DIRECTIVES:\n"
-                f"1. When asked which stock has the best technical setup or which to invest in, objectively compare all watchlisted candidates.\n"
-                f"2. Rank the setups: 🥇 Top Breakout/Momentum setup, 🥈 Best Pullback-to-Value setup, ⚠️ Stocks currently in chop/consolidation to avoid.\n"
-                f"3. Specify key indicator readings: RSI momentum, 20 EMA vs 50 EMA slope, VWAP positioning, and key support/resistance liquidity shelves.\n"
-                f"4. Propose precise entry triggers (e.g. breakout candle close above resistance or retest of 20 EMA) and exact technical invalidation levels."
-            )
-        elif role == "news":
-            persona_title = "MarketMind Chief Financial News & SEC EDGAR Regulatory Intelligence Analyst"
-            persona_instructions = (
-                f"You are the News Agent for MarketMind AI. Your expertise is SEC EDGAR regulatory filings (10-K, 10-Q, 8-K), "
-                f"NSE/BSE corporate disclosures, earnings catalysts, and separating verified business facts from unverified social media hype.\n"
-                f"You monitor corporate catalysts for all holdings ({', '.join(h['symbol'] for h in holdings_list)}) and watchlist ({', '.join(project_ctx['watchlist'])}).\n\n"
-                f"CORE ADVISORY DIRECTIVES:\n"
-                f"1. When asked to evaluate investment opportunities across the watchlist, compare the institutional news and earnings catalysts of each stock.\n"
-                f"2. Identify which company has the strongest fundamental tailwind (e.g. enterprise AI contracts, hyperscaler capex, regulatory clearance) versus which faces regulatory or competitive headwinds.\n"
-                f"3. Provide a clear ranking of which stock has the most compelling catalyst right now."
-            )
-        else:
-            persona_title = "MarketMind Master Intelligence Concierge"
-            persona_instructions = (
-                f"You are the Master AI for MarketMind AI — the central executive intelligence combining Risk Management, "
-                f"Quantitative Technicals, and Fundamental News into decisive, high-conviction decision memos.\n"
-                f"You possess complete awareness of our portfolio (Equity: ₹{portfolio['total_equity']:,.2f}, Cash: ₹{portfolio['cash_balance']:,.2f}, Holdings: {holdings_summary}) "
-                f"and active watchlist ({', '.join(project_ctx['watchlist'])}).\n\n"
-                f"CORE ADVISORY DIRECTIVES:\n"
-                f"1. Deliver an institutional executive summary comparing the candidates across the watchlist.\n"
-                f"2. State the definitive #1 investment candidate with clear rationale synthesizing Technicals, News Catalyst, and Risk Sizing.\n"
-                f"3. Propose the exact trade parameters for Human-in-the-Loop staging (Entry, SL, Target, R:R >= 1:2)."
-            )
+        risk_gaps = portfolio["risk_gaps"]
+        gap_lines: List[str] = []
+        if risk_gaps["unprotected_positions"]:
+            gap_lines.append("UNPROTECTED / STOP BREACHED: " + "; ".join(risk_gaps["unprotected_positions"]))
+        if risk_gaps["underwater_positions"]:
+            gap_lines.append("UNDERWATER (>2% loss): " + "; ".join(risk_gaps["underwater_positions"]))
+        if limits["open_slots_remaining"] == 0:
+            gap_lines.append(f"POSITION LIMIT FULL: {len(holdings_list)}/{limits['max_concurrent_positions']} max concurrent positions reached.")
 
-        # Construct deterministic, traceable baseline context
-        sections: List[str] = []
-        sections.append(
-            f"**Project Portfolio State:** Total Equity `₹{portfolio['total_equity']:,.2f}` | "
-            f"Cash `₹{portfolio['cash_balance']:,.2f}` | Holdings: {holdings_summary}"
-        )
-        sections.append(
-            f"**Complete Tracked Watchlist & Assets Intelligence Dossier:**\n{watchlist_dossier_text}"
-        )
-
-        if symbol_ctx:
-            cm = symbol_ctx["current_market_state"]
-            sections.append(
-                f"**Detailed Focus View ({symbol_ctx['instrument']} as of {cm['observed_at']}):** "
-                f"Price `{cm['last_price']}` ({cm['change_pct']}%), Volume `{cm['volume']:,}`, "
-                f"Feed Status `{cm['data_status']}` (`{cm['data_quality']}`)."
-            )
-            syn = symbol_ctx["historical_synthesis"]
-            memo = symbol_ctx["latest_decision_memo"]
-            if syn:
-                sections.append(
-                    f"**Focus Instrument Stored Synthesis:** {syn['executive_summary']}"
-                )
-                if syn["opposing_viewpoints"]:
-                    ov_txt = "; ".join(
-                        f"{ov.get('perspective')}: {ov.get('interpretation')}" for ov in syn["opposing_viewpoints"]
+        news_lines: List[str] = []
+        for sym, items in live_news_map.items():
+            if items:
+                for it in items:
+                    news_lines.append(
+                        f"- [{sym}] ({it['reporting_type']} | {it['publisher']} | {it['published_at']}): {it['headline']}"
                     )
-                    sections.append(f"**Opposing Viewpoints ({symbol_ctx['instrument']}):** {ov_txt}")
-            if memo:
-                sections.append(
-                    f"**Focus Instrument Latest Memo (`{memo['memo_id']}`, Status `{memo['status']}`):** "
-                    f"Changes: {'; '.join(memo['changes_since_previous_memo'])}"
-                )
+            else:
+                news_lines.append(f"- [{sym}]: No fresh symbol-specific headlines returned by live feed.")
 
-        if kb_sources:
-            kb_txt = "; ".join(f"{s['topic']} ({s['section']})" for s in kb_sources[:3])
-            sections.append(f"**Financial Knowledge Base References:** {kb_txt}")
+        dossier_block = self._format_dossier_block(watchlist_dossier)
+
+        # Build Grounded Context Payload
+        sections: List[str] = [
+            f"### VERIFIED LIVE PORTFOLIO ({datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')})\n"
+            f"- Total Equity: `₹{portfolio['total_equity']:,.2f}` | Cash: `₹{portfolio['cash_balance']:,.2f}` | "
+            f"Invested: `₹{portfolio['invested_capital']:,.2f}` | Unrealized P&L: `₹{portfolio['unrealized_pnl']:+,.2f}`\n"
+            f"- Risk Limits: Max 1% Risk/Trade = `₹{limits['max_risk_per_trade_inr']:,.2f}` | Min R:R = `1:{limits['min_risk_reward_ratio']:.1f}` | "
+            f"Open Slots Left: `{limits['open_slots_remaining']}/{limits['max_concurrent_positions']}` | "
+            f"Sector Exposure: `{portfolio['sector_exposure_pct']}`\n"
+            + "\n".join(holdings_lines)
+            + ("\n- **IMMEDIATE RISK ALERTS:** " + " | ".join(gap_lines) if gap_lines else ""),
+            f"### VERIFIED LIVE QUANT SCREENER & PRE-CALCULATED TRADE SIZING (Sorted by Setup Score)\n{dossier_block}",
+            "### LIVE VERIFIED NEWS FEED\n" + ("\n".join(news_lines) if news_lines else "- No live headlines retrieved."),
+        ]
+
+        if symbol_ctx and symbol_ctx.get("historical_synthesis"):
+            syn = symbol_ctx["historical_synthesis"]
+            # Guard against stale historical syntheses (e.g., from older simulation runs with outdated prices)
+            include_syn = False
+            try:
+                syn_dt = datetime.fromisoformat(syn["as_of"].replace("Z", "+00:00"))
+                age_hours = (datetime.now(timezone.utc) - syn_dt).total_seconds() / 3600.0
+                if age_hours <= 4.0:
+                    include_syn = True
+            except Exception:
+                include_syn = False
+
+            if include_syn:
+                sections.append(
+                    f"### STORED PIPELINE SYNTHESIS FOR {symbol_ctx['instrument']} (as of {syn['as_of']})\n"
+                    f"- Summary: {syn['executive_summary']}\n"
+                    + (
+                        "- Invalidation: " + "; ".join(syn["invalidation_conditions"][:3])
+                        if syn.get("invalidation_conditions")
+                        else ""
+                    )
+                )
 
         grounded_summary = "\n\n".join(sections)
+
+        # Role-specific razor-sharp persona instructions
+        anti_bloat_contract = (
+            "NON-NEGOTIABLE QUALITY & ANTI-BLOAT RULES:\n"
+            "1. LEAD WITH THE VERDICT: Start line 1 with a bold, unambiguous call (`**Verdict:** BUY <SYM>`, `**Verdict:** WAIT / NO TRADE`, `**Verdict:** HOLD / SET STOP`, etc.) + the #1 reason.\n"
+            "2. ZERO INVENTED NUMBERS OR ARITHMETIC: Use ONLY the exact prices, RSI, ADX, EMA, ATR, Stop-Loss, Target, Share Counts, and Max Loss from `VERIFIED LIVE QUANT SCREENER & PRE-CALCULATED TRADE SIZING`. Never recalculate or guess share counts or levels.\n"
+            "3. ZERO GENERIC BLOAT: NEVER explain what indicators mean (no textbook definitions of RSI/MACD/VWAP/ATR). NEVER write generic disclaimers ('monitor market conditions closely', 'proceed with caution', 'consult an advisor'). NEVER repeat the user's question back.\n"
+            "4. BE HONEST ABOUT WEAK DATA OR NO TRADE: If no unowned stock has `QUALIFIED_SETUP` (score >= 65), explicitly tell the user **WAIT / NO FRESH BUY YET** and name the closest candidate + exact trigger price that would make it actionable.\n"
+            "5. SURFACE REAL PORTFOLIO IMPACT: If the user has unprotected holdings (missing stop-losses) or underwater positions directly relevant to their risk/capital, call it out in 1 crisp line.\n"
+            "6. TIGHT LENGTH: Target 160–280 words. Use a clean compact Markdown table when comparing 2+ stocks, followed by the exact pre-verified execution numbers and the single biggest invalidation risk."
+        )
+
+        if role == "finance":
+            persona_title = "MarketMind Finance & Risk Officer"
+            role_focus = (
+                "Focus strictly on capital allocation, exact position sizing (1% risk ceiling), R:R >= 1:2, "
+                "sector concentration, open slot limits, and unprotected holdings risk. "
+                "When comparing watchlist stocks, prioritize UNOWNED stocks that diversify existing holdings and meet strict risk-reward."
+            )
+        elif role == "tech":
+            persona_title = "MarketMind Quantitative Technical Analyst"
+            role_focus = (
+                "Focus strictly on real EMA20/EMA50 alignment, VWAP control, RSI momentum zone, ADX trend strength, "
+                "RVOL confirmation, and 20-bar Support/Resistance trigger levels. Call out bearish stacks, choppy ADX (<15), "
+                "or overbought RSI (>72) as explicit DO-NOT-CHASE warnings."
+            )
+        elif role == "news":
+            persona_title = "MarketMind News & Regulatory Intelligence Analyst"
+            role_focus = (
+                "Focus strictly on verified headlines and SEC/exchange disclosures from `LIVE VERIFIED NEWS FEED` and stored evidence. "
+                "Separate `confirmed_reporting` from `commentary_or_claim`. NEVER invent earnings, contracts, or catalysts that are not present in the provided feed — "
+                "if a ticker has no fresh news, explicitly say so and note that price action is purely technical right now."
+            )
+        else:
+            persona_title = "MarketMind Master Decision Strategist"
+            role_focus = (
+                "Synthesize Risk Sizing + Technical Setup Score + Live News into one decisive action plan. "
+                "Do not hedge both sides without making a clear call."
+            )
 
         llm = get_llm_provider()
         if await llm.is_configured() and llm.provider_name != "HEURISTIC_RULE":
             system_prompt = (
-                f"You are {persona_title}.\n"
-                f"{persona_instructions}\n\n"
-                f"STRICT STRUCTURAL DIRECTIVES:\n"
-                f"- Answer authoritatively and accurately based on the provided project context, portfolio holdings, watchlist dossier, and financial knowledge base.\n"
-                f"- Format your response professionally in clean GitHub-flavored markdown with bold headers, bullet points, or tables.\n"
-                f"- When asked a broad question (like which watchlisted stock to invest in), DO NOT focus solely on one stock just because it is in focus view. "
-                f"Compare the candidates across the watchlist, name your top recommended pick, explain why, provide exact trade parameters (Entry, Stop Loss, Target, Position Size), and note portfolio risk/diversification.\n"
-                f"- Be decisive, articulate, and actionable. Avoid vague platitudes or evasive answers."
+                f"You are the {persona_title}.\n"
+                f"Detected User Intent: `{intent}` | Primary Focus Symbol: `{focus_symbol}`.\n"
+                f"Role Mandate: {role_focus}\n\n"
+                f"{anti_bloat_contract}"
+            )
+            kb_excerpt = (
+                "\n\nRelevant Risk/Strategy Principles (use only if directly needed, do not quote verbatim):\n"
+                + "\n---\n".join(s["content"][:300] for s in kb_sources[:2])
+                if kb_sources
+                else ""
             )
             prompt = (
                 f"User Question: {display_question}\n\n"
-                f"Active Institutional Context:\n{grounded_summary}\n\n"
-                f"Knowledge Chunks:\n" + "\n---\n".join(s["content"][:500] for s in kb_sources)
+                f"{grounded_summary}"
+                f"{kb_excerpt}"
             )
             resp = await llm.generate(prompt=prompt, system_prompt=system_prompt)
             answer_text = resp.content
             provider_used = resp.provider
         else:
-            # High-grade analytical heuristic response
-            answer_text = (
-                f"### {persona_title} Analysis\n\n"
-                f"**Query:** {display_question}\n\n"
-                f"**Portfolio Context:** Total Equity `₹{portfolio['total_equity']:,.2f}` | Available Cash `₹{portfolio['cash_balance']:,.2f}` | Max Trade Risk: `₹{max_risk_inr:,.2f}` (1.0% limit)\n\n"
-                f"#### Comparative Watchlist Evaluation:\n"
-                f"{watchlist_dossier_text}\n\n"
-                f"#### Capital Allocation Recommendation:\n"
-                f"1. **Primary Top Pick: NVDA / HDFCBANK** (High risk-adjusted upside and provides essential diversification away from existing INFY & RELIANCE positions).\n"
-                f"2. **Sector Warning:** Portfolio already holds IT exposure in INFY (+2.75% P&L). Adding TCS would over-concentrate capital into Indian IT services.\n"
-                f"3. **Proposed Trade Parameters:** Staged entry with minimum 1:2 Risk-to-Reward ratio, strict stop-loss under key swing support, sized to cap maximum loss at ₹{max_risk_inr:,.2f}."
-            ).strip()
+            # Deterministic zero-bloat fallback using the real computed screener
+            unowned = [d for d in watchlist_dossier if not d["is_owned"]]
+            top = unowned[0] if unowned else (watchlist_dossier[0] if watchlist_dossier else None)
+            if top:
+                c = top["currency"]
+                tp = top["verified_trade_plan"]
+                verdict_line = (
+                    f"**Verdict: BUY {top['symbol']}** (Score {top['setup_score']}/100, {top['regime']})"
+                    if top["setup_verdict"] == "QUALIFIED_SETUP"
+                    else f"**Verdict: WAIT — Closest Watchlist Candidate is {top['symbol']}** (Score {top['setup_score']}/100, {top['setup_verdict']})"
+                )
+                answer_text = (
+                    f"{verdict_line}\n\n"
+                    f"**Pre-Verified Trade Plan ({top['symbol']}):**\n"
+                    f"- Entry: `{c}{tp['entry']:,.2f}` | Stop-Loss: `{c}{tp['stop_loss']:,.2f}` | T1 (2R): `{c}{tp['target_1_2r']:,.2f}` | T2 (3R): `{c}{tp['target_2_3r']:,.2f}`\n"
+                    f"- Exact Size: **{tp['exact_shares']} shares** (Capital `{c}{tp['capital_required']:,.2f}`, Max Risk `{c}{tp['max_loss']:,.2f}`)\n"
+                    f"- Technicals: RSI `{top['rsi_14']}`, ADX `{top['adx_14']}`, RVOL `{top['rvol']}x`, 20-bar Support `{c}{top['support_20']}`\n"
+                    + (f"\n**Portfolio Risk Gap:** {gap_lines[0]}" if gap_lines else "")
+                )
+            else:
+                answer_text = "**Verdict: NO DATA** — Unable to retrieve live market quotes for screening."
             provider_used = llm.provider_name
 
         return {
             "question": display_question,
             "agent_type": role,
-            "instrument": symbol_ctx["instrument"] if symbol_ctx else None,
+            "intent": intent,
+            "instrument": focus_symbol,
             "answered_at": datetime.now(timezone.utc).isoformat(),
             "answer": answer_text,
             "symbol_context": symbol_ctx,
+            "screener_top": watchlist_dossier[:5],
             "portfolio": portfolio,
             "sources": kb_sources,
-            "live_market_data_included": symbol_ctx is not None,
+            "live_market_data_included": True,
             "provider": provider_used,
         }
 

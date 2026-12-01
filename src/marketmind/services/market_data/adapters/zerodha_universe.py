@@ -8,6 +8,7 @@ Dynamically identifies and verifies every Indian equity without any hardcoded li
 
 from datetime import datetime, timezone
 from typing import Dict, Optional, Any
+import asyncio
 import csv
 import io
 import httpx
@@ -20,12 +21,22 @@ class ZerodhaInstrumentsUniverse:
     KITE_INSTRUMENTS_URL = "https://api.kite.trade/instruments/NSE"
     _instruments: Dict[str, Dict[str, Any]] = {}
     _last_synced: Optional[datetime] = None
+    _sync_lock: Optional[asyncio.Lock] = None
 
     @classmethod
     async def ensure_synced(cls) -> None:
-        """Fetch and cache official Zerodha Kite instrument master dump."""
+        """Fetch and cache official Zerodha Kite instrument master dump (concurrency-safe)."""
         if cls._instruments:
             return
+        if cls._sync_lock is None:
+            cls._sync_lock = asyncio.Lock()
+        async with cls._sync_lock:
+            if cls._instruments:
+                return
+            await cls._do_sync()
+
+    @classmethod
+    async def _do_sync(cls) -> None:
 
         try:
             async with httpx.AsyncClient(timeout=15.0) as client:
