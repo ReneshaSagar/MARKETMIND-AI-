@@ -734,6 +734,23 @@ class ChatbotRagContextService:
         except Exception:
             live_news_map = {}
 
+        # Fetch live Macro / Geopolitical / Industry Supply-Chain Impacts for owned + watchlisted symbols
+        macro_impact_lines: List[str] = []
+        try:
+            from marketmind.api.v1.endpoints.news import get_macro_industry_impact
+            macro_res = await asyncio.wait_for(
+                get_macro_industry_impact(symbols=",".join(all_known_symbols), limit=5),
+                timeout=6.0,
+            )
+            for mi in (macro_res.get("items") or [])[:4]:
+                syms_str = ", ".join(mi.get("impacted_symbols", []))
+                macro_impact_lines.append(
+                    f"- [{mi.get('impact_direction')}] **{mi.get('macro_theme')}** -> Impacts `{syms_str}`: "
+                    f"\"{mi.get('headline')}\" ({mi.get('publisher')}) | Why it matters: {mi.get('why_it_matters')}"
+                )
+        except Exception:
+            pass
+
         # Build compact, high-signal data blocks
         holdings_lines = [
             f"- {h['symbol']} ({h['exchange']}): {h['quantity']} sh | Entry `{h['currency']}{h['average_entry_price']:,.2f}` -> Live `{h['currency']}{h['current_market_price']:,.2f}` "
@@ -776,6 +793,12 @@ class ChatbotRagContextService:
             f"### VERIFIED LIVE QUANT SCREENER & PRE-CALCULATED TRADE SIZING (Sorted by Setup Score)\n{dossier_block}",
             "### LIVE VERIFIED NEWS FEED\n" + ("\n".join(news_lines) if news_lines else "- No live headlines retrieved."),
         ]
+
+        if macro_impact_lines:
+            sections.append(
+                "### LIVE MACRO, GEOPOLITICAL & INDUSTRY SUPPLY-CHAIN IMPACTS (Indirect Risks/Tailwinds)\n"
+                + "\n".join(macro_impact_lines)
+            )
 
         if symbol_ctx and symbol_ctx.get("historical_synthesis"):
             syn = symbol_ctx["historical_synthesis"]

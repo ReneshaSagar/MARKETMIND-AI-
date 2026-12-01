@@ -2007,6 +2007,29 @@ body {
     <div class="profile-modal-body">
       <!-- TAB 1: BOUGHT HOLDINGS -->
       <div id="profView-bought" class="profile-tab-view">
+        <!-- Zerodha Kite Connect Live Broker Bar -->
+        <div class="add-holding-box" style="margin-bottom:12px;border-color:var(--border-accent);background:var(--accent-soft);">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <strong style="font-size:13px;color:var(--text-main);">Zerodha Kite Connect (Live Execution &amp; Demat Sync)</strong>
+                <span id="zerodhaStatusBadge" class="count-badge">Checking...</span>
+              </div>
+              <p id="zerodhaStatusDesc" style="font-size:11px;color:var(--text-muted);margin:3px 0 0 0;">
+                Connect your Zerodha account to sync live Demat holdings, available cash, and execute approved BUY/SELL orders directly.
+              </p>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button id="btnZerodhaLogin" onclick="openZerodhaLogin()" class="btn-approve" type="button" style="padding:7px 12px;font-size:11.5px;">Login with Zerodha Kite</button>
+              <button id="btnZerodhaSync" onclick="syncZerodhaPortfolio()" class="btn-approve" type="button" style="padding:7px 12px;font-size:11.5px;background:var(--white-soft);color:var(--text-main);border:1px solid var(--border-strong);">Sync Holdings &amp; Cash</button>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap;">
+            <input id="zerodhaReqTokenInput" type="text" placeholder="Optional: paste request_token from Kite redirect URL..." class="form-input" style="flex:1;min-width:220px;padding:6px 10px;font-size:11.5px;">
+            <button onclick="submitZerodhaRequestToken()" class="btn-approve" type="button" style="padding:6px 12px;font-size:11px;">Connect Token</button>
+          </div>
+        </div>
+
         <!-- Live Portfolio Summary Card -->
         <div class="pnl-summary-card">
           <div class="pnl-metric">
@@ -2342,6 +2365,7 @@ function openProfileModal(tab = 'bought') {
     renderHoldingsTable();
     renderWatchlistTags();
     renderTrendingCards();
+    if (typeof refreshZerodhaStatus === 'function') refreshZerodhaStatus();
     lucide.createIcons();
 }
 
@@ -2848,12 +2872,15 @@ function renderSourcesFeed() {
                 <span class="source-meta">${item.meta}</span>
             </div>
             <p class="source-headline">${item.title}</p>
+            ${item.whyItMatters ? `<p style="font-size:11px;color:var(--accent);background:var(--accent-soft);border-left:2px solid var(--accent);padding:5px 8px;border-radius:4px;margin:5px 0 6px 0;line-height:1.4;"><strong>Industry Impact (${(item.symbols || []).join(', ')}):</strong> ${item.whyItMatters}</p>` : ''}
             ${item.summary ? `<p style="font-size:11px;color:var(--text-muted);margin:4px 0 6px 0;line-height:1.4;">${item.summary.slice(0, 160)}${item.summary.length > 160 ? '...' : ''}</p>` : ''}
             ${item.url && item.url !== '#' ? `<a href="${item.url}" target="_blank" class="source-link">View Original Source →</a>` : ''}
         </div>
         `;
     }).join('');
 }
+
+let macroImpactItems = [];
 
 function switchSourceTab(tab) {
     currentSourceFilter = tab;
@@ -2873,7 +2900,15 @@ function switchSourceTab(tab) {
 
 async function loadMarketWideIntelligence() {
     try {
+        const trackedSyms = Array.from(new Set([
+            ...(userHoldings || []).map(h => String(h.symbol).toUpperCase()),
+            ...(userWatchlist || []).map(s => String(s).toUpperCase()),
+            ...(trendingStocks || []).map(t => String(t.symbol).toUpperCase()),
+            currentSymbol
+        ].filter(Boolean)));
+
         const [
+            macroRes,
             newsRes,
             secRes,
             symInfyRes,
@@ -2886,6 +2921,7 @@ async function loadMarketWideIntelligence() {
             socialAaplRes,
             socialNvdaRes
         ] = await Promise.all([
+            fetch(`/api/v1/news/macro-impact?symbols=${encodeURIComponent(trackedSyms.join(','))}&limit=12`).catch(() => null),
             fetch('/api/v1/news/latest?limit=30').catch(() => null),
             fetch('/api/v1/filings/sec?limit=20').catch(() => null),
             fetch('/api/v1/news/symbol/INFY?limit=5').catch(() => null),
@@ -2900,6 +2936,38 @@ async function loadMarketWideIntelligence() {
         ]);
 
         const rawSources = [];
+
+        // 0. Process Macro, Geopolitical & Industry Supply-Chain Impacts
+        macroImpactItems = [];
+        if (macroRes && macroRes.ok) {
+            try {
+                const mData = await macroRes.json();
+                const mItems = (mData && Array.isArray(mData.items)) ? mData.items : [];
+                macroImpactItems = mItems;
+                mItems.forEach(m => {
+                    const syms = (m.impacted_symbols && m.impacted_symbols.length) ? m.impacted_symbols : ["MACRO"];
+                    const isBear = m.impact_direction === "BEARISH_HEADWIND";
+                    const isBull = m.impact_direction === "BULLISH_TAILWIND";
+                    rawSources.push({
+                        type: "macro",
+                        symbol: syms[0],
+                        symbols: syms,
+                        badge: `MACRO • ${(m.macro_theme || 'INDUSTRY').split('&')[0].trim().toUpperCase()}`,
+                        badgeClass: isBear ? "social" : "news",
+                        title: m.headline,
+                        summary: "",
+                        whyItMatters: m.why_it_matters,
+                        meta: `${m.publisher || 'Global Wire'} • ${m.impact_direction.replace('_', ' ')}`,
+                        url: m.url || '#',
+                        sentiment_score: isBear ? -0.5 : (isBull ? 0.5 : 0.0),
+                        sentiment_label: isBear ? "BEARISH" : (isBull ? "BULLISH" : "NEUTRAL"),
+                        timestamp: m.published_at ? (new Date(m.published_at).getTime() || Date.now()) : Date.now()
+                    });
+                });
+            } catch (e) {
+                console.warn("Error parsing macro impact response:", e);
+            }
+        }
 
         // 1. Process latest news
         const newsResponses = [newsRes, symInfyRes, symRelRes, symNvdaRes, symAaplRes, symSbiRes];
@@ -3031,9 +3099,93 @@ async function loadMarketWideIntelligence() {
 
         renderSourcesFeed();
         updateCategoryStatsBar();
+        loadMarketWideHighlights();
 
     } catch (err) {
         console.error("Error loading market intelligence:", err);
+    }
+}
+
+// =================================================================
+// ZERODHA KITE CONNECT BROKER AUTH & LIVE PORTFOLIO SYNC
+// =================================================================
+let zerodhaLoginUrlCache = null;
+
+async function refreshZerodhaStatus() {
+    try {
+        const res = await fetch('/api/v1/trading/zerodha/status');
+        if (!res.ok) return;
+        const data = await res.json();
+        zerodhaLoginUrlCache = data.login_url || null;
+        const badge = document.getElementById('zerodhaStatusBadge');
+        const desc = document.getElementById('zerodhaStatusDesc');
+        if (badge) {
+            if (data.is_authenticated) {
+                const who = data.user && data.user.user_id ? ` (${data.user.user_id})` : '';
+                badge.innerText = `CONNECTED${who}`;
+                badge.style.background = 'var(--accent-soft)';
+                badge.style.color = 'var(--accent)';
+            } else {
+                badge.innerText = data.api_key_configured ? 'READY TO LOGIN' : 'API KEY MISSING';
+                badge.style.background = 'var(--white-soft)';
+                badge.style.color = 'var(--text-muted)';
+            }
+        }
+        if (desc && !data.is_authenticated && data.redirect_url_hint) {
+            desc.innerText = `Click "Login with Zerodha Kite" (set Kite Redirect URL to ${data.redirect_url_hint}, or paste request_token below) to sync holdings & execute live orders.`;
+        }
+    } catch (e) {
+        console.warn("Zerodha status check failed:", e);
+    }
+}
+
+async function openZerodhaLogin() {
+    if (!zerodhaLoginUrlCache) {
+        await refreshZerodhaStatus();
+    }
+    if (zerodhaLoginUrlCache) {
+        window.open(zerodhaLoginUrlCache, '_blank');
+    } else {
+        alert("Zerodha API key is not configured in .env.");
+    }
+}
+
+async function submitZerodhaRequestToken() {
+    const input = document.getElementById('zerodhaReqTokenInput');
+    const token = input ? input.value.trim() : '';
+    if (!token) {
+        alert("Paste the request_token from the Kite login redirect URL first.");
+        return;
+    }
+    try {
+        const res = await fetch(`/api/v1/trading/zerodha/callback?request_token=${encodeURIComponent(token)}`, { method: 'POST' });
+        const data = await res.json();
+        if (res.ok) {
+            alert(`Zerodha Connected! User: ${data.user_id || 'Authenticated'}`);
+            if (input) input.value = '';
+            refreshZerodhaStatus();
+        } else {
+            alert("Zerodha token exchange failed: " + (data.detail || JSON.stringify(data)));
+        }
+    } catch (e) {
+        alert("Error connecting Zerodha token: " + e.message);
+    }
+}
+
+async function syncZerodhaPortfolio() {
+    try {
+        const res = await fetch('/api/v1/trading/zerodha/sync-portfolio', { method: 'POST' });
+        const data = await res.json();
+        if (res.ok) {
+            alert(`Synced ${data.synced_holdings_count} live Zerodha holdings | Cash Balance: ₹${Number(data.cash_balance || 0).toLocaleString()}`);
+            await loadProfileData();
+            renderHoldingsTable();
+            loadMarketWideIntelligence();
+        } else {
+            alert(data.detail || "Please login with Zerodha Kite first.");
+        }
+    } catch (e) {
+        alert("Sync failed: " + e.message);
     }
 }
 
@@ -3060,12 +3212,22 @@ async function loadMarketWideHighlights() {
             const currEl = document.getElementById("hlCurrentSituation");
             if (currEl) currEl.innerText = `${h1.title}: ${h1.summary}`;
 
+            // Enrich Future Scenarios with live Macro / Geopolitical / Industry Impact if relevant
+            const relevantMacro = (macroImpactItems || []).find(m => (m.impacted_symbols || []).includes(currentSymbol))
+                || (macroImpactItems && macroImpactItems[0]);
+
             const futEl = document.getElementById("hlFutureScenarios");
-            if (futEl) futEl.innerText = `${h2.title}: ${h2.summary}`;
+            if (futEl) {
+                futEl.innerText = relevantMacro
+                    ? `[${relevantMacro.macro_theme} → ${(relevantMacro.impacted_symbols || []).join(', ')}] ${relevantMacro.why_it_matters} ("${relevantMacro.headline.slice(0, 110)}")`
+                    : `${h2.title}: ${h2.summary}`;
+            }
 
             const actEl = document.getElementById("hlActionableStance");
             if (actEl) actEl.innerText = `${h3.title}: ${h3.summary}`;
         } else {
+            const relevantMacro = (macroImpactItems || []).find(m => (m.impacted_symbols || []).includes(currentSymbol))
+                || (macroImpactItems && macroImpactItems[0]);
             const memoRes = await fetch("/api/v1/memos?limit=1").catch(() => null);
             if (memoRes && memoRes.ok) {
                 const memos = await memoRes.json();
@@ -3074,9 +3236,13 @@ async function loadMarketWideHighlights() {
                     const currEl = document.getElementById("hlCurrentSituation");
                     if (currEl) currEl.innerText = `Decision Memo (${m.instrument}): Posture ${m.status}. ${m.changes_since_previous_memo ? m.changes_since_previous_memo.join(' ') : ''}`;
                     const futEl = document.getElementById("hlFutureScenarios");
-                    if (futEl) futEl.innerText = `Evaluated under ${m.timeframe} bar intervals with deterministic simulation and 7-point adversarial checks.`;
+                    if (futEl) {
+                        futEl.innerText = relevantMacro
+                            ? `[${relevantMacro.macro_theme} → ${(relevantMacro.impacted_symbols || []).join(', ')}] ${relevantMacro.why_it_matters}`
+                            : `Evaluated under ${m.timeframe} bar intervals with deterministic simulation and 7-point adversarial checks.`;
+                    }
                     const actEl = document.getElementById("hlActionableStance");
-                    if (actEl) actEl.innerText = `Human approval status: ${m.human_approval_status}. Capital ceiling $1,000,000 max with 10% portfolio drawdown circuit breaker.`;
+                    if (actEl) actEl.innerText = `Human approval status: ${m.human_approval_status}. Capital ceiling ₹10,00,000 max with 1% per-trade risk cap.`;
                 }
             }
         }
