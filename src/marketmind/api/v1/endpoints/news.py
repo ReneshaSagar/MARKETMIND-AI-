@@ -126,6 +126,10 @@ async def get_news_impact(symbol: str):
     ]
 
 
+_MACRO_IMPACT_CACHE: dict = {}
+_MACRO_CACHE_TTL_SECONDS: float = 600.0  # 10 minutes
+
+
 @router.get("/macro-impact")
 async def get_macro_industry_impact(
     symbols: Optional[str] = Query(None, description="Comma-separated symbols (owned + watchlist)"),
@@ -137,15 +141,26 @@ async def get_macro_industry_impact(
     (e.g., Middle East conflict / crude oil spike -> BPCL / RELIANCE refining margin headwind).
     """
     import asyncio
+    import time
     import xml.etree.ElementTree as ET
     import httpx
     from marketmind.services.news.macro_impact import macro_impact_engine
     from marketmind.api.v1.endpoints.portfolio import _USER_WATCHLIST
 
     if symbols:
-        tracked = [s.strip().upper() for s in symbols.split(",") if s.strip()]
+        tracked = sorted(set(s.strip().upper() for s in symbols.split(",") if s.strip()))
     else:
-        tracked = list(dict.fromkeys(_USER_WATCHLIST + ["SBIN", "INFY", "RELIANCE", "TCS"]))
+        tracked = sorted(set(_USER_WATCHLIST + ["SBIN", "INFY", "RELIANCE", "TCS"]))
+
+    cache_key = ",".join(tracked)
+    cached = _MACRO_IMPACT_CACHE.get(cache_key)
+    if cached and (time.time() - cached["ts"]) < _MACRO_CACHE_TTL_SECONDS:
+        payload = cached["payload"]
+        return {
+            **payload,
+            "count": len(payload["items"][:limit]),
+            "items": payload["items"][:limit],
+        }
 
     user_industries = macro_impact_engine.get_industries_for_symbols(tracked)
 
@@ -238,9 +253,15 @@ async def get_macro_industry_impact(
                 "why_it_matters": impact["why_it_matters"],
             })
 
-    return {
+    result_payload = {
         "tracked_symbols": tracked,
         "tracked_industries": list(user_industries.keys()),
+        "count": len(impacted_feed[:limit]),
+        "items": impacted_feed[:30],
+    }
+    _MACRO_IMPACT_CACHE[cache_key] = {"ts": time.time(), "payload": result_payload}
+    return {
+        **result_payload,
         "count": len(impacted_feed[:limit]),
         "items": impacted_feed[:limit],
     }

@@ -32,7 +32,10 @@ KNOWN_INDIAN_SYMBOLS = {
 
 
 class MarketDataProviderRegistry:
-    """Central registry and intelligent router for market data feeds."""
+    """Central registry and intelligent router for market data feeds with fast TTL caching."""
+
+    _QUOTE_TTL_SECONDS: float = 30.0
+    _CANDLE_TTL_SECONDS: float = 90.0
 
     def __init__(self):
         self._providers: Dict[str, MarketDataProvider] = {
@@ -44,6 +47,8 @@ class MarketDataProviderRegistry:
             "FINNHUB": FinnhubMarketDataProvider(),
         }
         self._circuit_breakers: Dict[str, int] = {k: 0 for k in self._providers}
+        self._quote_cache: Dict[str, tuple] = {}
+        self._candle_cache: Dict[str, tuple] = {}
 
     def get_provider(self, name: str) -> Optional[MarketDataProvider]:
         return self._providers.get(name.upper())
@@ -59,7 +64,12 @@ class MarketDataProviderRegistry:
         return self._providers["SIMULATION"]
 
     async def get_quote(self, symbol: str, exchange: str = "NSE") -> MarketQuoteDTO:
+        import time as _time
         clean_sym = symbol.strip().upper().split(":")[-1].replace("-EQ", "")
+        cached = self._quote_cache.get(clean_sym)
+        if cached and (_time.time() - cached[0]) < self._QUOTE_TTL_SECONDS:
+            return cached[1]
+
         await ZerodhaInstrumentsUniverse.ensure_synced()
 
         is_indian = (
@@ -76,6 +86,7 @@ class MarketDataProviderRegistry:
             try:
                 quote = await zerodha.get_quote(clean_sym, exchange="NSE")
                 if quote and quote.last_price > 0:
+                    self._quote_cache[clean_sym] = (_time.time(), quote)
                     return quote
             except Exception as e:
                 logger.warning(f"Zerodha quote failed for {clean_sym}: {e}. Trying fallback.")
@@ -86,6 +97,7 @@ class MarketDataProviderRegistry:
             try:
                 quote = await finnhub.get_quote(clean_sym, exchange="NASDAQ" if exchange not in {"NYSE", "AMEX"} else exchange)
                 if quote and quote.last_price > 0:
+                    self._quote_cache[clean_sym] = (_time.time(), quote)
                     return quote
             except Exception as e:
                 logger.debug(f"Finnhub quote check for {clean_sym} yielded: {e}")
@@ -93,10 +105,14 @@ class MarketDataProviderRegistry:
         # Fallback to active provider or simulation
         provider = await self.get_active_provider()
         try:
-            return await provider.get_quote(symbol, exchange)
+            q = await provider.get_quote(symbol, exchange)
+            self._quote_cache[clean_sym] = (_time.time(), q)
+            return q
         except Exception:
             sim = self._providers["SIMULATION"]
-            return await sim.get_quote(symbol, exchange)
+            q = await sim.get_quote(symbol, exchange)
+            self._quote_cache[clean_sym] = (_time.time(), q)
+            return q
 
     async def get_historical_candles(
         self,
@@ -105,7 +121,13 @@ class MarketDataProviderRegistry:
         limit: int = 100,
         exchange: str = "NSE",
     ) -> List[MarketCandleDTO]:
+        import time as _time
         clean_sym = symbol.strip().upper().split(":")[-1].replace("-EQ", "")
+        c_key = f"{clean_sym}:{timeframe}"
+        cached = self._candle_cache.get(c_key)
+        if cached and (_time.time() - cached[0]) < self._CANDLE_TTL_SECONDS and len(cached[1]) >= min(limit, 50):
+            return cached[1][-limit:]
+
         await ZerodhaInstrumentsUniverse.ensure_synced()
 
         is_indian = (
@@ -119,35 +141,41 @@ class MarketDataProviderRegistry:
         if is_indian:
             zerodha = self.get_provider("ZERODHA")
             try:
-                candles = await zerodha.get_historical_candles(clean_sym, timeframe, limit=limit, exchange="NSE")
+                candles = await zerodha.get_historical_candles(clean_sym, timeframe, limit=max(limit, 100), exchange="NSE")
                 if candles:
-                    return candles
+                    self._candle_cache[c_key] = (_time.time(), candles)
+                    return candles[-limit:]
             except Exception as e:
                 logger.warning(f"Zerodha candles failed for {clean_sym}: {e}")
 
-        # US / Global candles via Finnhub
+        # US / Global candles via Finnhub (with live exchange chart fallback)
         finnhub = self.get_provider("FINNHUB")
         if finnhub and await finnhub.is_configured():
             try:
-                candles = await finnhub.get_historical_candles(clean_sym, timeframe, limit=limit, exchange="NASDAQ")
+                candles = await finnhub.get_historical_candles(clean_sym, timeframe, limit=max(limit, 100), exchange="NASDAQ")
                 if candles:
-                    return candles
+                    self._candle_cache[c_key] = (_time.time(), candles)
+                    return candles[-limit:]
             except Exception:
                 pass
 
-            # If Finnhub free tier returns no candles, anchor around live Finnhub price
+            # If still empty, anchor around live Finnhub price
             try:
-                live_q = await finnhub.get_quote(clean_sym, exchange="NASDAQ")
+                live_q = await self.get_quote(clean_sym, exchange="NASDAQ")
                 if live_q and live_q.last_price > 0:
                     sim = self._providers["SIMULATION"]
-                    return await sim.get_historical_candles(
+                    candles = await sim.get_historical_candles(
                         clean_sym, timeframe=timeframe, limit=limit, exchange="NASDAQ", base_price=live_q.last_price
                     )
+                    self._candle_cache[c_key] = (_time.time(), candles)
+                    return candles
             except Exception:
                 pass
 
         sim = self._providers["SIMULATION"]
-        return await sim.get_historical_candles(symbol, timeframe=timeframe, limit=limit, exchange=exchange)
+        candles = await sim.get_historical_candles(symbol, timeframe=timeframe, limit=limit, exchange=exchange)
+        self._candle_cache[c_key] = (_time.time(), candles)
+        return candles
 
     async def get_indices(self) -> List[MarketIndexDTO]:
         provider = await self.get_active_provider()
