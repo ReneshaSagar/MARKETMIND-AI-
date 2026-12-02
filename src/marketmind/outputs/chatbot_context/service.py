@@ -659,6 +659,8 @@ class ChatbotRagContextService:
         question: str,
         symbol: Optional[str] = None,
         agent_type: Optional[str] = None,
+        timeframe: Optional[str] = "15m",
+        history: Optional[List[Dict[str, str]]] = None,
     ) -> Dict[str, Any]:
         # 1. Resolve role & clean question
         clean_question = question.strip()
@@ -770,8 +772,30 @@ class ChatbotRagContextService:
                 except Exception:
                     pass
 
-        # Assemble ONLY role-relevant context (prevents all 4 agents from sounding identical!)
-        sections: List[str] = []
+        # Always give ALL 4 agents compact project + session + portfolio awareness
+        owned_brief = (
+            ", ".join(f"{h['symbol']} ({h['quantity']}sh, {h['unrealized_pnl_pct']:+.1f}%)" for h in holdings_list)
+            if holdings_list
+            else "None (0 bought stocks yet)"
+        )
+        sections: List[str] = [
+            f"### MARKETMIND SESSION CONTEXT\n"
+            f"- Platform: MarketMind AI (Human-in-the-loop trading intelligence; 1% max risk/trade = ₹{limits['max_risk_per_trade_inr']:,.2f}, min 1:2 R:R)\n"
+            f"- Active Chart on Screen: `{focus_symbol}` (Timeframe: `{timeframe or '15m'}`)\n"
+            f"- User Owned Holdings: {owned_brief}\n"
+            f"- User Watchlist: {', '.join(watchlist)}"
+        ]
+
+        if history:
+            recent_turns = history[-6:]
+            hist_lines = []
+            for msg in recent_turns:
+                m_role = "User" if str(msg.get("role", "")).lower() == "user" else "Assistant"
+                m_text = str(msg.get("content", "")).strip()
+                if m_text:
+                    hist_lines.append(f"- {m_role}: {m_text[:350]}")
+            if hist_lines:
+                sections.append("### RECENT CONVERSATION HISTORY (Use for follow-up continuity)\n" + "\n".join(hist_lines))
 
         if role in {"finance", "general"} or intent == "portfolio_audit":
             holdings_lines = [
