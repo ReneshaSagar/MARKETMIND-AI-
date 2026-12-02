@@ -186,24 +186,36 @@ class RequestyLLMProvider(LLMProvider):
             return await self.fallback.generate(prompt, system_prompt)
 
         try:
-            from openai import AsyncOpenAI
-            client = AsyncOpenAI(api_key=self.api_key, base_url=self.base_url)
+            import httpx
             messages = []
             if system_prompt:
                 messages.append({"role": "system", "content": system_prompt})
             messages.append({"role": "user", "content": prompt})
 
-            resp = await client.chat.completions.create(
-                model=self.model_name,
-                messages=messages,
-                temperature=settings.LLM_TEMPERATURE,
-            )
-            content = resp.choices[0].message.content or ""
+            endpoint = f"{self.base_url.rstrip('/')}/chat/completions"
+            headers = {
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json",
+            }
+            payload = {
+                "model": self.model_name,
+                "messages": messages,
+                "temperature": settings.LLM_TEMPERATURE,
+            }
+
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                resp = await client.post(endpoint, headers=headers, json=payload)
+                if resp.status_code != 200:
+                    raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:250]}")
+                data = resp.json()
+                content = (data.get("choices") or [{}])[0].get("message", {}).get("content") or ""
+                tokens = int((data.get("usage") or {}).get("total_tokens", 0))
+
             return LLMResponseDTO(
                 content=content,
                 provider="REQUESTY",
                 model_name=self.model_name,
-                tokens_used=resp.usage.total_tokens if resp.usage else 0,
+                tokens_used=tokens,
             )
         except Exception as e:
             logger.warning(f"Requesty API call failed: {e}. Utilizing heuristic reasoning fallback.")
