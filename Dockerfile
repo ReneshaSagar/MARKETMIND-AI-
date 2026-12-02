@@ -42,7 +42,8 @@ RUN pip install --no-cache-dir --upgrade pip && \
     python-docx \
     rank-bm25 \
     pytz \
-    email-validator
+    email-validator \
+    openai
 
 # Final Runtime Image
 FROM python:3.10-slim
