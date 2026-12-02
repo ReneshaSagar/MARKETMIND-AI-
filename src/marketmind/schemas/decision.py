@@ -15,6 +15,8 @@ class AskQuestionRequest(BaseModel):
     question: str
     symbol: Optional[str] = None
     agent_type: Optional[str] = None
+    timeframe: Optional[str] = "15m"
+    history: Optional[List[Dict[str, str]]] = None
 
 
 class EntryZone(BaseModel):

@@ -4164,6 +4164,10 @@ async function sendAgentModalChat() {
     box.appendChild(aiEl);
     box.scrollTop = box.scrollHeight;
 
+    const agentKey = activeAgentType || "finance";
+    window.agentChatHistories = window.agentChatHistories || { finance: [], tech: [], news: [], general: [] };
+    const hist = window.agentChatHistories[agentKey] || [];
+
     try {
         const res = await fetch("/api/v1/chat/ask", {
             method: "POST",
@@ -4171,12 +4175,17 @@ async function sendAgentModalChat() {
             body: JSON.stringify({
                 question: q,
                 symbol: currentSymbol,
-                agent_type: activeAgentType
+                agent_type: agentKey,
+                timeframe: currentTimeframe,
+                history: hist.slice(-6)
             })
         });
         const data = await res.json();
         aiEl.className = "chat-bubble ai";
         aiEl.innerHTML = renderChatMarkdown(data.answer);
+        hist.push({ role: "user", content: q });
+        hist.push({ role: "assistant", content: data.answer || "" });
+        window.agentChatHistories[agentKey] = hist.slice(-10);
     } catch (err) {
         aiEl.className = "chat-bubble ai text-red";
         aiEl.innerText = "Error: " + err.message;
@@ -4215,6 +4224,9 @@ async function sendGeneralChat() {
     box.appendChild(aiEl);
     box.scrollTop = box.scrollHeight;
 
+    window.agentChatHistories = window.agentChatHistories || { finance: [], tech: [], news: [], general: [] };
+    const genHist = window.agentChatHistories.general || [];
+
     try {
         const res = await fetch("/api/v1/chat/ask", {
             method: "POST",
@@ -4222,12 +4234,17 @@ async function sendGeneralChat() {
             body: JSON.stringify({
                 question: q,
                 symbol: currentSymbol,
-                agent_type: "general"
+                agent_type: "general",
+                timeframe: currentTimeframe,
+                history: genHist.slice(-6)
             })
         });
         const data = await res.json();
         aiEl.className = "chat-bubble ai";
         aiEl.innerHTML = renderChatMarkdown(data.answer);
+        genHist.push({ role: "user", content: q });
+        genHist.push({ role: "assistant", content: data.answer || "" });
+        window.agentChatHistories.general = genHist.slice(-10);
     } catch (err) {
         aiEl.className = "chat-bubble ai text-red";
         aiEl.innerText = "Chat error: " + err.message;

@@ -23,6 +23,7 @@ class FinnhubMarketDataProvider(MarketDataProvider):
     """Finnhub Global Institutional Market Data Provider."""
 
     BASE_URL = "https://finnhub.io/api/v1"
+    _paid_candles_blocked: bool = False
 
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or settings.FINNHUB_API_KEY
@@ -115,35 +116,38 @@ class FinnhubMarketDataProvider(MarketDataProvider):
             "token": self.api_key,
         }
 
-        async with httpx.AsyncClient(timeout=8.0, follow_redirects=True) as client:
-            try:
-                response = await client.get(url, params=params)
-                if response.status_code == 200:
-                    data = response.json()
-                    if data.get("s") == "ok":
-                        candles: List[MarketCandleDTO] = []
-                        closes = data.get("c", [])
-                        highs = data.get("h", [])
-                        lows = data.get("l", [])
-                        opens = data.get("o", [])
-                        volumes = data.get("v", [])
-                        timestamps = data.get("t", [])
+        async with httpx.AsyncClient(timeout=6.0, follow_redirects=True) as client:
+            if not FinnhubMarketDataProvider._paid_candles_blocked:
+                try:
+                    response = await client.get(url, params=params)
+                    if response.status_code == 403:
+                        FinnhubMarketDataProvider._paid_candles_blocked = True
+                    elif response.status_code == 200:
+                        data = response.json()
+                        if data.get("s") == "ok":
+                            candles: List[MarketCandleDTO] = []
+                            closes = data.get("c", [])
+                            highs = data.get("h", [])
+                            lows = data.get("l", [])
+                            opens = data.get("o", [])
+                            volumes = data.get("v", [])
+                            timestamps = data.get("t", [])
 
-                        for i in range(len(closes)):
-                            candles.append(MarketCandleDTO(
-                                symbol=clean_symbol,
-                                exchange=exchange,
-                                timeframe=timeframe,
-                                open=float(opens[i]),
-                                high=float(highs[i]),
-                                low=float(lows[i]),
-                                close=float(closes[i]),
-                                volume=int(volumes[i]),
-                                timestamp=datetime.fromtimestamp(timestamps[i], tz=timezone.utc),
-                            ))
-                        return candles[-limit:]
-            except Exception as e:
-                logger.debug(f"Finnhub paid candle endpoint unavailable for {clean_symbol}: {e}")
+                            for i in range(len(closes)):
+                                candles.append(MarketCandleDTO(
+                                    symbol=clean_symbol,
+                                    exchange=exchange,
+                                    timeframe=timeframe,
+                                    open=float(opens[i]),
+                                    high=float(highs[i]),
+                                    low=float(lows[i]),
+                                    close=float(closes[i]),
+                                    volume=int(volumes[i]),
+                                    timestamp=datetime.fromtimestamp(timestamps[i], tz=timezone.utc),
+                                ))
+                            return candles[-limit:]
+                except Exception as e:
+                    logger.debug(f"Finnhub paid candle endpoint unavailable for {clean_symbol}: {e}")
 
             # Fallback to real exchange OHLCV chart feed (never synthetic random walks)
             try:
