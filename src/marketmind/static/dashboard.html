@@ -2925,29 +2925,14 @@ async function loadMarketWideIntelligence() {
             macroRes,
             newsRes,
             secRes,
-            symInfyRes,
-            symRelRes,
-            symNvdaRes,
-            symAaplRes,
-            symSbiRes,
-            socialInRes,
-            socialRelRes,
-            socialAaplRes,
-            socialNvdaRes
+            activeSymNewsRes
         ] = await Promise.all([
             fetch(`/api/v1/news/macro-impact?symbols=${encodeURIComponent(trackedSyms.join(','))}&limit=12`).catch(() => null),
             fetch('/api/v1/news/latest?limit=30').catch(() => null),
             fetch('/api/v1/filings/sec?limit=20').catch(() => null),
-            fetch('/api/v1/news/symbol/INFY?limit=5').catch(() => null),
-            fetch('/api/v1/news/symbol/RELIANCE?limit=5').catch(() => null),
-            fetch('/api/v1/news/symbol/NVDA?limit=5').catch(() => null),
-            fetch('/api/v1/news/symbol/AAPL?limit=5').catch(() => null),
-            fetch('/api/v1/news/symbol/SBIN?limit=5').catch(() => null),
-            fetch('/api/v1/social/signals/INFY?limit=3').catch(() => null),
-            fetch('/api/v1/social/signals/RELIANCE?limit=3').catch(() => null),
-            fetch('/api/v1/social/signals/AAPL?limit=3').catch(() => null),
-            fetch('/api/v1/social/signals/NVDA?limit=3').catch(() => null)
+            fetch(`/api/v1/news/symbol/${encodeURIComponent(currentSymbol || 'INFY')}?limit=5`).catch(() => null)
         ]);
+        const socialInRes = null, socialRelRes = null, socialAaplRes = null, socialNvdaRes = null;
 
         const rawSources = [];
 
@@ -2984,7 +2969,7 @@ async function loadMarketWideIntelligence() {
         }
 
         // 1. Process latest news
-        const newsResponses = [newsRes, symInfyRes, symRelRes, symNvdaRes, symAaplRes, symSbiRes];
+        const newsResponses = [newsRes, activeSymNewsRes];
         for (const nr of newsResponses) {
             if (nr && nr.ok) {
                 try {

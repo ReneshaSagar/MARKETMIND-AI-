@@ -4,7 +4,8 @@ Official Documentation: https://www.marketaux.com/documentation
 """
 
 from datetime import datetime, timezone
-from typing import Optional, List
+import time
+from typing import Optional, List, Dict, Tuple
 import httpx
 from marketmind.core.config import settings
 from marketmind.core.exceptions import ProviderMissingCredentialsException, ProviderException
@@ -12,9 +13,12 @@ from marketmind.services.news.base import NewsProvider, NewsArticleDTO
 
 
 class MarketauxNewsProvider(NewsProvider):
-    """Marketaux Global & Indian Stock Market News API."""
+    """Marketaux Global & Indian Stock Market News API (with 30-min cache & daily quota circuit breaker)."""
 
     BASE_URL = "https://api.marketaux.com/v1"
+    _CACHE_TTL_SECONDS: float = 1800.0  # 30 minutes — preserves 100 req/day free tier
+    _cache: Dict[str, Tuple[float, List[NewsArticleDTO]]] = {}
+    _quota_exhausted_until: float = 0.0
 
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or settings.MARKETAUX_API_KEY
@@ -24,7 +28,16 @@ class MarketauxNewsProvider(NewsProvider):
         return "MARKETAUX"
 
     async def is_configured(self) -> bool:
-        return bool(self.api_key)
+        if not self.api_key:
+            return False
+        if time.time() < self._quota_exhausted_until:
+            return False
+        return True
+
+    @classmethod
+    def _trip_quota_breaker(cls) -> None:
+        # Pause Marketaux calls for 2 hours when 402/429 daily limit is hit
+        cls._quota_exhausted_until = time.time() + 7200.0
 
     @staticmethod
     def _parse_ts(raw_ts: Optional[str]) -> datetime:
@@ -37,7 +50,12 @@ class MarketauxNewsProvider(NewsProvider):
 
     async def fetch_latest_news(self, category: Optional[str] = None, limit: int = 20) -> List[NewsArticleDTO]:
         if not await self.is_configured():
-            raise ProviderMissingCredentialsException("Marketaux", ["MARKETAUX_API_KEY"])
+            return []
+
+        cache_key = f"latest:{category or 'ALL'}"
+        cached = self._cache.get(cache_key)
+        if cached and (time.time() - cached[0]) < self._CACHE_TTL_SECONDS:
+            return cached[1][:limit]
 
         url = f"{self.BASE_URL}/news/all"
         params = {"api_token": self.api_key, "countries": "in,us", "limit": min(limit, 50)}
@@ -45,6 +63,9 @@ class MarketauxNewsProvider(NewsProvider):
         async with httpx.AsyncClient(timeout=10.0) as client:
             try:
                 response = await client.get(url, params=params)
+                if response.status_code in (402, 429):
+                    self._trip_quota_breaker()
+                    return []
                 if response.status_code != 200:
                     raise ProviderException("Marketaux", f"HTTP {response.status_code}: {response.text}", response.status_code)
 
@@ -67,20 +88,30 @@ class MarketauxNewsProvider(NewsProvider):
                         sentiment_score=sent_score,
                         source_provider=self.provider_name,
                     ))
+                self._cache[cache_key] = (time.time(), articles)
                 return articles
             except httpx.RequestError as e:
                 raise ProviderException("Marketaux", f"Network error: {str(e)}")
 
     async def fetch_symbol_news(self, symbol: str, limit: int = 10) -> List[NewsArticleDTO]:
         if not await self.is_configured():
-            raise ProviderMissingCredentialsException("Marketaux", ["MARKETAUX_API_KEY"])
+            return []
+
+        clean_sym = symbol.strip().upper()
+        cache_key = f"sym:{clean_sym}"
+        cached = self._cache.get(cache_key)
+        if cached and (time.time() - cached[0]) < self._CACHE_TTL_SECONDS:
+            return cached[1][:limit]
 
         url = f"{self.BASE_URL}/news/all"
-        params = {"api_token": self.api_key, "symbols": symbol, "limit": limit}
+        params = {"api_token": self.api_key, "symbols": clean_sym, "limit": limit}
 
         async with httpx.AsyncClient(timeout=10.0) as client:
             try:
                 response = await client.get(url, params=params)
+                if response.status_code in (402, 429):
+                    self._trip_quota_breaker()
+                    return []
                 if response.status_code != 200:
                     raise ProviderException("Marketaux", f"HTTP {response.status_code}", response.status_code)
 
@@ -94,9 +125,10 @@ class MarketauxNewsProvider(NewsProvider):
                         url=item.get("url", ""),
                         published_at=self._parse_ts(item.get("published_at")),
                         category="COMPANY",
-                        symbols=[symbol],
+                        symbols=[clean_sym],
                         source_provider=self.provider_name,
                     ))
+                self._cache[cache_key] = (time.time(), articles)
                 return articles
             except httpx.RequestError as e:
                 raise ProviderException("Marketaux", f"Network error: {str(e)}")
