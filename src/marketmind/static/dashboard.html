@@ -1832,29 +1832,29 @@ body {
             <i data-lucide="sparkles" style="width:15px;height:15px;color:var(--accent)"></i>
             highlight of the day:
           </h2>
-          <span class="highlight-sub">Synthesized 3-Horizon Market Intelligence</span>
+          <span class="highlight-sub">Daily Market Pulse &amp; Stock Brief</span>
         </div>
 
         <div id="highlightBulletsContainer" class="highlight-bullets">
           <div class="hl-row">
             <span class="hl-dot green"></span>
             <div>
-              <strong>Current Market Situation:</strong>
-              <span id="hlCurrentSituation">Evaluating price structure and regime... Click "Run Pipeline" to generate daily synthesis.</span>
+              <strong>Market Pulse Today:</strong>
+              <span id="hlCurrentSituation">Scanning broader market headlines and sector mood...</span>
             </div>
           </div>
           <div class="hl-row">
             <span class="hl-dot white"></span>
             <div>
-              <strong>Forward Scenarios &amp; Future Horizon:</strong>
-              <span id="hlFutureScenarios">Monitoring breakout vs mean-reversion resistance bands.</span>
+              <strong>Stock Spotlight (<span id="hlSpotlightSymbol">INFY</span>):</strong>
+              <span id="hlFutureScenarios">Analyzing live price action, momentum, and industry drivers...</span>
             </div>
           </div>
           <div class="hl-row">
             <span class="hl-dot red"></span>
             <div>
-              <strong>Actionable Stance &amp; Invalidation Thresholds:</strong>
-              <span id="hlActionableStance">Strict stop-loss invalidation and risk-reward ratio enforced.</span>
+              <strong>What to Watch &amp; Practical Stance:</strong>
+              <span id="hlActionableStance">Calculating key support, breakout levels, and risk posture...</span>
             </div>
           </div>
         </div>
@@ -3190,64 +3190,28 @@ async function syncZerodhaPortfolio() {
 }
 
 // =================================================================
-// 3. MARKET-WIDE HIGHLIGHT OF THE DAY
+// 3. MARKET-WIDE HIGHLIGHT OF THE DAY (Human-Readable Market + Stock Brief)
 // =================================================================
 async function loadMarketWideHighlights() {
+    const sym = currentSymbol || "INFY";
+    const symLabel = document.getElementById("hlSpotlightSymbol");
+    if (symLabel) symLabel.innerText = sym;
+
+    const currEl = document.getElementById("hlCurrentSituation");
+    const futEl = document.getElementById("hlFutureScenarios");
+    const actEl = document.getElementById("hlActionableStance");
+
     try {
-        let insights = (lastDashboardData && lastDashboardData.synthesized_insights) ? lastDashboardData.synthesized_insights : null;
-        if (!insights) {
-            const dashRes = await fetch(`/api/v1/dashboard?symbol=${currentSymbol}`).catch(() => null);
-            if (dashRes && dashRes.ok) {
-                const dash = await dashRes.json();
-                lastDashboardData = dash;
-                insights = dash.synthesized_insights;
-            }
-        }
-
-        if (insights && Array.isArray(insights) && insights.length >= 3) {
-            const h1 = insights.find(h => h.horizon === 'operating_current') || insights[0];
-            const h2 = insights.find(h => h.horizon === 'future') || insights[1];
-            const h3 = insights.find(h => h.horizon === 'operating_action_oriented') || insights[2];
-
-            const currEl = document.getElementById("hlCurrentSituation");
-            if (currEl) currEl.innerText = `${h1.title}: ${h1.summary}`;
-
-            // Enrich Future Scenarios with live Macro / Geopolitical / Industry Impact if relevant
-            const relevantMacro = (macroImpactItems || []).find(m => (m.impacted_symbols || []).includes(currentSymbol))
-                || (macroImpactItems && macroImpactItems[0]);
-
-            const futEl = document.getElementById("hlFutureScenarios");
-            if (futEl) {
-                futEl.innerText = relevantMacro
-                    ? `[${relevantMacro.macro_theme} → ${(relevantMacro.impacted_symbols || []).join(', ')}] ${relevantMacro.why_it_matters} ("${relevantMacro.headline.slice(0, 110)}")`
-                    : `${h2.title}: ${h2.summary}`;
-            }
-
-            const actEl = document.getElementById("hlActionableStance");
-            if (actEl) actEl.innerText = `${h3.title}: ${h3.summary}`;
-        } else {
-            const relevantMacro = (macroImpactItems || []).find(m => (m.impacted_symbols || []).includes(currentSymbol))
-                || (macroImpactItems && macroImpactItems[0]);
-            const memoRes = await fetch("/api/v1/memos?limit=1").catch(() => null);
-            if (memoRes && memoRes.ok) {
-                const memos = await memoRes.json();
-                if (memos && memos.length > 0) {
-                    const m = memos[0];
-                    const currEl = document.getElementById("hlCurrentSituation");
-                    if (currEl) currEl.innerText = `Decision Memo (${m.instrument}): Posture ${m.status}. ${m.changes_since_previous_memo ? m.changes_since_previous_memo.join(' ') : ''}`;
-                    const futEl = document.getElementById("hlFutureScenarios");
-                    if (futEl) {
-                        futEl.innerText = relevantMacro
-                            ? `[${relevantMacro.macro_theme} → ${(relevantMacro.impacted_symbols || []).join(', ')}] ${relevantMacro.why_it_matters}`
-                            : `Evaluated under ${m.timeframe} bar intervals with deterministic simulation and 7-point adversarial checks.`;
-                    }
-                    const actEl = document.getElementById("hlActionableStance");
-                    if (actEl) actEl.innerText = `Human approval status: ${m.human_approval_status}. Capital ceiling ₹10,00,000 max with 1% per-trade risk cap.`;
-                }
-            }
+        const res = await fetch(`/api/v1/dashboard/highlight?symbol=${encodeURIComponent(sym)}`).catch(() => null);
+        if (res && res.ok) {
+            const hl = await res.json();
+            if (currEl && hl.market_overview) currEl.innerText = hl.market_overview;
+            if (futEl && hl.stock_spotlight) futEl.innerText = hl.stock_spotlight;
+            if (actEl && hl.actionable_outlook) actEl.innerText = hl.actionable_outlook;
+            return;
         }
     } catch (err) {
-        console.error("Error loading market-wide highlights:", err);
+        console.error("Error loading highlight of the day:", err);
     }
 }
 

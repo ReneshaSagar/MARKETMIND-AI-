@@ -479,6 +479,194 @@ async def get_integrated_dashboard(
     return await integrated_dashboard_service.get_dashboard_view(session=db, symbol=symbol)
 
 
+_HIGHLIGHT_CACHE: Dict[str, Any] = {}
+
+
+@router.get("/dashboard/highlight", tags=["Integrated Dashboard & Outputs"])
+async def get_dashboard_highlight(
+    symbol: str = Query("INFY", description="Currently viewed stock symbol"),
+):
+    """
+    Returns a natural, human-written 3-part Highlight of the Day:
+    1. Broad Market Pulse (what is driving the market in general today)
+    2. Stock Spotlight (2-3 rich lines specifically about the selected stock + its own industry)
+    3. What to Watch & Practical Stance (clear, human-friendly levels and next steps)
+    """
+    import asyncio
+    import json
+    import time
+    from datetime import datetime, timezone
+    from marketmind.outputs.chatbot_context.service import chatbot_rag_context_service
+    from marketmind.services.news.adapters.rss_feed import RSSFeedNewsProvider
+    from marketmind.services.news.macro_impact import macro_impact_engine
+    from marketmind.api.v1.endpoints.news import get_macro_industry_impact
+    from marketmind.services.agent.llm_provider import get_llm_provider
+
+    clean_sym = symbol.strip().upper().split(":")[-1].replace("-EQ", "")
+    now_ts = time.time()
+    cached = _HIGHLIGHT_CACHE.get(clean_sym)
+    if cached and (now_ts - cached["ts"]) < 180:
+        return cached["payload"]
+
+    # 1. Gather real live data concurrently: stock quant analysis, general market headlines,
+    #    symbol-specific news, and industry-specific macro news ONLY for clean_sym.
+    async def _get_general_headlines():
+        try:
+            arts = await RSSFeedNewsProvider().fetch_latest_news(limit=6)
+            return [f"{a.headline} ({a.publisher})" for a in arts[:5]]
+        except Exception:
+            return []
+
+    async def _get_symbol_macro():
+        try:
+            res = await get_macro_industry_impact(symbols=clean_sym, limit=3)
+            # Keep ONLY items that genuinely affect clean_sym
+            return [
+                it for it in (res.get("items") or [])
+                if clean_sym in (it.get("impacted_symbols") or [])
+            ][:2]
+        except Exception:
+            return []
+
+    stock_data, general_headlines, sym_news_map, sym_macro = await asyncio.gather(
+        chatbot_rag_context_service._analyze_single_asset(clean_sym, {}, 12000.0, 1000000.0),
+        _get_general_headlines(),
+        chatbot_rag_context_service._collect_live_news_for_symbols([clean_sym], per_symbol_limit=2),
+        _get_symbol_macro(),
+    )
+
+    sym_news = sym_news_map.get(clean_sym, [])
+    user_inds = macro_impact_engine.get_industries_for_symbols([clean_sym])
+    ind_label = ", ".join(user_inds.keys()).replace("_", " ").title() if user_inds else "Equities"
+
+    # Build natural-English deterministic baseline (guaranteed zero robotic enum jargon)
+    if general_headlines:
+        top_h = general_headlines[0].split(" (")[0]
+        second_h = general_headlines[1].split(" (")[0] if len(general_headlines) > 1 else ""
+        market_overview = (
+            f"Broader markets are trading with a selective tone today as investors digest major headlines including \"{top_h}\""
+            + (f" alongside \"{second_h}\"." if second_h else ".")
+            + " Capital is rotating selectively between defensive pockets and high-momentum names, making disciplined stock selection and clean support levels more important than chasing broad moves."
+        )
+    else:
+        market_overview = (
+            "Broader Indian and global equity markets are moving in a selective, range-bound session today as traders weigh macro policy cues and sector rotation. "
+            "With sentiment mixed across large-caps, focusing on stocks with clear trend structure and volume confirmation offers the best edge."
+        )
+
+    if stock_data:
+        c = stock_data["currency"]
+        px = stock_data["price"]
+        chg = stock_data["change_pct"]
+        rsi = stock_data.get("rsi_14")
+        ema20 = stock_data.get("ema_20")
+        ema50 = stock_data.get("ema_50")
+        sup = stock_data.get("support_20")
+        res = stock_data.get("resistance_20")
+        tp = stock_data["verified_trade_plan"]
+
+        move_word = f"up {chg:.2f}%" if chg >= 0 else f"down {abs(chg):.2f}%"
+        if ema20 and ema50 and px > ema20 > ema50:
+            trend_desc = f"holding a constructive uptrend above both its 20-period average ({c}{ema20:,.2f}) and 50-period average ({c}{ema50:,.2f})"
+        elif ema20 and ema50 and px < ema20 < ema50:
+            trend_desc = f"under short-term pressure below its 20-period average ({c}{ema20:,.2f}) and 50-period average ({c}{ema50:,.2f})"
+        else:
+            trend_desc = f"consolidating in a mixed range near its short-term moving averages (EMA20 around {c}{ema20:,.2f})" if ema20 else "consolidating in a tight range"
+
+        rsi_desc = (
+            f"Momentum sits at an RSI of {rsi:.1f} ({'healthy buying strength' if 50 <= rsi <= 68 else ('stretched/overbought' if rsi > 68 else 'soft/cooling momentum')})"
+            if rsi is not None else "Momentum is neutral"
+        )
+
+        catalyst_tail = ""
+        if sym_news:
+            catalyst_tail = f" On the news front, traders are reacting to \"{sym_news[0]['headline']}\" ({sym_news[0]['publisher']})."
+        elif sym_macro:
+            catalyst_tail = f" From an industry angle ({sym_macro[0]['macro_theme']}), {sym_macro[0]['why_it_matters']}"
+
+        stock_spotlight = (
+            f"{clean_sym} is currently trading at {c}{px:,.2f} ({move_word}), {trend_desc}. "
+            f"{rsi_desc}, with nearby floor support sitting around {c}{sup:,.2f} and overhead resistance near {c}{res:,.2f}.{catalyst_tail}"
+        )
+
+        if stock_data["setup_score"] >= 65:
+            actionable_outlook = (
+                f"{clean_sym} is showing a clean, actionable setup right now (score {stock_data['setup_score']}/100). "
+                f"If you look to participate near {c}{tp['entry']:,.2f}, keeping a protective stop-loss around {c}{tp['stop_loss']:,.2f} frames a clean 1:2 upside path toward {c}{tp['target_1_2r']:,.2f} while capping risk at 1% of portfolio equity."
+            )
+        else:
+            actionable_outlook = (
+                f"Patience makes the most sense on {clean_sym} right now rather than forcing an early entry. "
+                f"Wait for buyers to decisively reclaim {c}{res:,.2f} with stronger volume before deploying fresh capital, and if you already hold shares, treat {c}{tp['stop_loss']:,.2f} as your key downside line in the sand."
+            )
+    else:
+        stock_spotlight = f"Live market quotes for {clean_sym} are being refreshed. Check back in a moment for full price structure, moving-average alignment, and industry context."
+        actionable_outlook = f"Hold off on fresh entries in {clean_sym} until full price and volume confirmation loads."
+
+    # Optional LLM humanization pass (fast, grounded strictly in the real numbers above)
+    try:
+        llm = get_llm_provider()
+        if await llm.is_configured() and llm.provider_name != "HEURISTIC_RULE":
+            facts_blob = {
+                "selected_stock": clean_sym,
+                "industry": ind_label,
+                "general_market_headlines": general_headlines[:4],
+                "stock_metrics": {
+                    "price": f"{stock_data['currency']}{stock_data['price']:,.2f}" if stock_data else "N/A",
+                    "change_pct": stock_data["change_pct"] if stock_data else 0,
+                    "rsi_14": stock_data.get("rsi_14") if stock_data else None,
+                    "ema_20": stock_data.get("ema_20") if stock_data else None,
+                    "ema_50": stock_data.get("ema_50") if stock_data else None,
+                    "support": stock_data.get("support_20") if stock_data else None,
+                    "resistance": stock_data.get("resistance_20") if stock_data else None,
+                    "setup_score": stock_data.get("setup_score") if stock_data else None,
+                    "stop_loss": stock_data["verified_trade_plan"]["stop_loss"] if stock_data else None,
+                    "target_1": stock_data["verified_trade_plan"]["target_1_2r"] if stock_data else None,
+                },
+                "stock_news": [n["headline"] for n in sym_news[:2]],
+                "stock_industry_macro": [
+                    {"theme": m["macro_theme"], "headline": m["headline"], "impact": m["why_it_matters"]}
+                    for m in sym_macro[:2]
+                ],
+            }
+            sys_prompt = (
+                "You are a sharp, human financial editor writing the daily dashboard brief for an active trader. "
+                "Write in warm, natural, plain English — like a trusted analyst briefing a colleague over coffee. "
+                "NEVER use robotic code/enum strings like UNCERTAIN_TRANSITION, DEFERRED, WEAK_BEARISH_TREND, or VOLATILITY_WATCH. "
+                "NEVER invent prices or mention unrelated stocks. "
+                "Return ONLY valid JSON with exactly 3 string keys: "
+                "\"market_overview\" (2-3 sentences on the broader market in general today), "
+                "\"stock_spotlight\" (2-3 rich sentences specifically about the selected stock, its price action, momentum, and any company/industry news), and "
+                "\"actionable_outlook\" (2-3 practical sentences on what levels to watch next and how to play it safely)."
+            )
+            resp = await asyncio.wait_for(
+                llm.generate(prompt=f"Write the 3-part JSON brief using ONLY these verified facts:\n{json.dumps(facts_blob)}", system_prompt=sys_prompt),
+                timeout=9.0,
+            )
+            raw = resp.content.strip()
+            if "```" in raw:
+                raw = raw.split("```")[1]
+                if raw.startswith("json"):
+                    raw = raw[4:]
+            parsed = json.loads(raw.strip())
+            if all(k in parsed and isinstance(parsed[k], str) and len(parsed[k]) > 30 for k in ("market_overview", "stock_spotlight", "actionable_outlook")):
+                market_overview = parsed["market_overview"].strip()
+                stock_spotlight = parsed["stock_spotlight"].strip()
+                actionable_outlook = parsed["actionable_outlook"].strip()
+    except Exception:
+        pass
+
+    payload = {
+        "symbol": clean_sym,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "market_overview": market_overview,
+        "stock_spotlight": stock_spotlight,
+        "actionable_outlook": actionable_outlook,
+    }
+    _HIGHLIGHT_CACHE[clean_sym] = {"ts": now_ts, "payload": payload}
+    return payload
+
+
 @router.get("/staging/trades", tags=["Integrated Dashboard & Outputs"])
 async def list_staged_trades(
     instrument: Optional[str] = None,
