@@ -147,21 +147,20 @@ body {
 .back-link {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
   text-decoration: none;
-  padding: 4px 9px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  transition: all 0.2s ease;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  transition: opacity 0.18s ease;
   white-space: nowrap;
 }
 .back-link:hover {
-  color: var(--text-main);
-  border-color: var(--border-accent);
-  background: var(--accent-soft);
+  opacity: 0.8;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 .header-controls {
@@ -447,24 +446,39 @@ body {
 }
 .holding-form-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr) 2fr 160px;
-  gap: 12px;
-  align-items: flex-end;
+  grid-template-columns: minmax(110px, 1.15fr) minmax(90px, 0.9fr) minmax(115px, 1fr) minmax(128px, 1fr) minmax(140px, 1.35fr) auto;
+  gap: 10px;
+  align-items: end;
+  width: 100%;
 }
-@media (max-width: 900px) {
-  .holding-form-grid { grid-template-columns: repeat(2, 1fr); }
+.holding-form-grid .btn-primary {
+  white-space: nowrap;
+  padding: 0 16px;
+}
+@media (max-width: 1100px) {
+  .holding-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .holding-form-grid .btn-primary { width: 100%; }
+}
+@media (max-width: 720px) {
+  .holding-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pnl-summary-card { grid-template-columns: repeat(2, 1fr); }
 }
 .form-group {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  min-width: 0;
 }
 .form-group label {
   font: 600 10.5px/1 'Inter', system-ui;
   color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .form-input {
+  width: 100%;
+  min-width: 0;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -641,6 +655,10 @@ body {
   grid-template-columns: 350px 1fr;
   gap: 20px;
   flex: 1;
+  transition: grid-template-columns 0.22s ease;
+}
+.dashboard-container.sidebar-collapsed {
+  grid-template-columns: 60px 1fr;
 }
 
 /* Card */
@@ -661,7 +679,166 @@ body {
 .left-col {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* Collapsible Updates & Agents Wrapper */
+.updates-agents-panel {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 18px;
+  gap: 0;
+}
+.updates-agents-panel.is-collapsed {
+  align-self: flex-start;
+  width: 60px;
+  padding: 12px 8px;
+  border-radius: 24px;
+  align-items: center;
+}
+.updates-agents-expanded {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+.updates-agents-panel.is-collapsed .updates-agents-expanded {
+  display: none;
+}
+.updates-agents-rail {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+.updates-agents-panel.is-collapsed .updates-agents-rail {
+  display: flex;
+}
+.rail-top-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--border-accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+.rail-top-btn:hover {
+  transform: scale(1.06);
+  box-shadow: 0 0 12px var(--accent-glow);
+}
+.rail-count-pill {
+  font: 700 10px/1 'JetBrains Mono', monospace;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border-accent);
+  cursor: pointer;
+}
+.rail-divider {
+  width: 24px;
+  height: 1px;
+  background: var(--border);
+  margin: 2px 0;
+}
+.rail-icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-soft);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.rail-icon-btn:hover {
+  color: var(--accent);
+  background: var(--white-soft);
+  border-color: var(--border-accent);
+}
+.rail-expand-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--white-soft);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  margin-top: 4px;
+  transition: all 0.18s ease;
+}
+.rail-expand-btn:hover {
+  color: var(--accent);
+  border-color: var(--border-accent);
+  transform: translateX(1px);
+}
+.updates-agents-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: transparent;
+  border: none;
+  padding: 2px 0;
+  color: var(--text-main);
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+}
+.updates-agents-toggle-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.updates-agents-heading {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-main);
+}
+.updates-agents-toggle-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.collapse-chevron {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--white-soft);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.22s ease, border-color 0.18s ease, color 0.18s ease;
+}
+.updates-agents-toggle:hover .collapse-chevron {
+  color: var(--accent);
+  border-color: var(--border-accent);
+}
+.updates-agents-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
 }
 
 .feed-card {
@@ -884,6 +1061,8 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
 }
 .agents-header {
   display: flex;
@@ -1302,7 +1481,9 @@ body {
 
 .chat-messages {
   flex: 1;
+  min-width: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 14px;
   display: flex;
   flex-direction: column;
@@ -1313,13 +1494,19 @@ body {
   padding: 10px 13px;
   border-radius: 14px;
   line-height: 1.48;
-  max-width: 88%;
+  max-width: 92%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  box-sizing: border-box;
 }
 .chat-bubble.ai {
   align-self: flex-start;
   background: var(--white-soft);
   border: 1px solid var(--border);
   color: var(--text-soft);
+  width: fit-content;
+  max-width: 94%;
 }
 .chat-bubble.user {
   align-self: flex-end;
@@ -1334,8 +1521,89 @@ body {
 }
 .chat-bubble p + p { margin-top: 6px; }
 .chat-bubble ul, .chat-bubble ol { padding-left: 16px; margin-top: 4px; }
+.chat-bubble h1, .chat-bubble h2, .chat-bubble h3, .chat-bubble h4 {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  margin: 8px 0 4px;
+}
+.chat-bubble h1:first-child, .chat-bubble h2:first-child, .chat-bubble h3:first-child { margin-top: 0; }
 .chat-bubble strong { color: var(--text-main); }
 .chat-bubble.user strong { color: var(--accent-fg); }
+.chat-bubble pre, .chat-bubble code {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  max-width: 100%;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.chat-bubble pre {
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 6px 0;
+  overflow-x: auto;
+}
+.chat-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 8px 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-solid);
+}
+.chat-bubble table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+.chat-bubble th, .chat-bubble td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+.chat-bubble th {
+  background: var(--white-soft);
+  color: var(--text-muted);
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.chat-bubble tr:last-child td { border-bottom: none; }
+
+/* Chart Type Selector */
+.chart-type-seg {
+  display: inline-flex;
+  align-items: center;
+  background: var(--white-soft);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.chart-type-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font: 600 10.5px/1 'JetBrains Mono', monospace;
+  padding: 5px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+.chart-type-btn:hover { color: var(--text-main); }
+.chart-type-btn.active {
+  background: var(--surface-solid);
+  color: var(--accent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
 
 .quick-chips {
   display: flex;
@@ -1457,6 +1725,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
 }
 .modal-section-head {
   display: flex;
@@ -1485,6 +1754,7 @@ body {
   flex-direction: column;
   background: var(--bg);
   overflow: hidden;
+  min-width: 0;
 }
 .modal-chat-head {
   padding: 12px 16px;
@@ -1605,7 +1875,11 @@ body {
 
 /* Responsive */
 @media (max-width: 1080px) {
-  .dashboard-container { grid-template-columns: 1fr; }
+  .dashboard-container,
+  .dashboard-container.sidebar-collapsed { grid-template-columns: 1fr; }
+  .updates-agents-panel.is-collapsed { width: 100%; padding: 12px 16px; border-radius: 20px; }
+  .updates-agents-panel.is-collapsed .updates-agents-rail { flex-direction: row; justify-content: space-between; }
+  .rail-divider { width: 1px; height: 22px; margin: 0 2px; }
   .modal-body { grid-template-columns: 1fr; overflow-y: auto; }
   .modal-report-col { border-right: none; border-bottom: 1px solid var(--border); }
   .modal-chat-col { min-height: 320px; }
@@ -1628,7 +1902,7 @@ body {
     <a href="/" class="brand-link" aria-label="MarketMind AI Home">
       MarketMind <span>AI</span>
     </a>
-    <a href="/" class="back-link" title="Return to Landing Page">← Landing Page</a>
+    <a href="/" class="back-link" title="Return to Home">Home</a>
   </div>
 
   <!-- Stock Watchlist & Category Selector -->
@@ -1649,10 +1923,6 @@ body {
       <span>Holdings</span>
     </button>
 
-    <a href="/docs" target="_blank" class="icon-btn" title="OpenAPI Swagger Documentation" aria-label="OpenAPI Swagger Documentation">
-      <i data-lucide="book-open" style="width:14px;height:14px"></i>
-    </a>
-
     <button class="theme-toggle" id="themeToggle" type="button" title="Switch to light mode" aria-label="Switch to light mode">
       <i data-lucide="sun" style="width:14px;height:14px"></i>
     </button>
@@ -1662,104 +1932,150 @@ body {
 <!-- Main Workspace Grid -->
 <main class="dashboard-container">
 
-  <!-- LEFT COLUMN: SOURCES & 3 AGENTS -->
+  <!-- LEFT COLUMN: COLLAPSIBLE UPDATES & AGENTS SIDEBAR -->
   <aside class="left-col">
-
-    <!-- Box 1: sources; whats new; things to check -->
-    <section class="card feed-card">
-      <div class="feed-top-row">
-        <div>
-          <h2 class="feed-title">sources; whats new; things to check</h2>
-          <div class="feed-sub">Multi-agent intelligence reports &amp; signals</div>
-        </div>
-        <span id="sourcesCountBadge" class="count-badge">All Stocks</span>
+    <section id="updatesAgentsPanel" class="card updates-agents-panel">
+      <!-- Collapsed Compact Icon Rail -->
+      <div class="updates-agents-rail" aria-label="Updates and Agents collapsed rail">
+        <button onclick="toggleUpdatesAgentsPanel(false)" class="rail-top-btn" type="button" title="Expand Updates &amp; Agents">
+          <i data-lucide="layers" style="width:16px;height:16px"></i>
+        </button>
+        <span id="railUpdatesCount" onclick="toggleUpdatesAgentsPanel(false)" class="rail-count-pill" title="Expand Updates &amp; Agents">--</span>
+        <div class="rail-divider" aria-hidden="true"></div>
+        <button onclick="openAgentModal('finance')" class="rail-icon-btn" type="button" title="Finance Agent — Risk, Sizing &amp; Devil's Advocate">
+          <i data-lucide="bot" style="width:17px;height:17px"></i>
+        </button>
+        <button onclick="openAgentModal('news')" class="rail-icon-btn" type="button" title="News Agent — SEC EDGAR, Updates &amp; Signals">
+          <i data-lucide="bell" style="width:17px;height:17px"></i>
+        </button>
+        <button onclick="openAgentModal('tech')" class="rail-icon-btn" type="button" title="Tech Agent — Quants &amp; Technical Indicators">
+          <i data-lucide="zap" style="width:17px;height:17px"></i>
+        </button>
+        <button onclick="toggleUpdatesAgentsPanel(false)" class="rail-expand-btn" type="button" title="Expand Updates &amp; Agents" aria-label="Expand sidebar">
+          <i data-lucide="chevron-right" style="width:15px;height:15px"></i>
+        </button>
       </div>
 
-      <!-- News Category Tabs -->
-      <div class="source-tabs" role="tablist">
-        <button onclick="switchSourceTab('all')" id="srcTab-all" class="source-tab active" type="button">All <span class="tab-pill-count" id="newsBadge-all">--</span></button>
-        <button onclick="switchSourceTab('owned')" id="srcTab-owned" class="source-tab" type="button">Owned <span class="tab-pill-count" id="newsBadge-owned">--</span></button>
-        <button onclick="switchSourceTab('watchlisted')" id="srcTab-watchlisted" class="source-tab" type="button">Watchlisted <span class="tab-pill-count" id="newsBadge-watchlisted">--</span></button>
-        <button onclick="switchSourceTab('trending')" id="srcTab-trending" class="source-tab" type="button">Trending <span class="tab-pill-count" id="newsBadge-trending">--</span></button>
-      </div>
+      <!-- Expanded Sidebar Panel -->
+      <div class="updates-agents-expanded">
+        <button
+          id="updatesAgentsToggleBtn"
+          onclick="toggleUpdatesAgentsPanel(true)"
+          class="updates-agents-toggle"
+          type="button"
+          aria-expanded="true"
+          aria-controls="updatesAgentsBody"
+          title="Collapse Updates &amp; Agents sidebar"
+        >
+          <div class="updates-agents-toggle-left">
+            <i data-lucide="layers" style="width:15px;height:15px;color:var(--accent);flex-shrink:0"></i>
+            <h2 class="updates-agents-heading">Updates &amp; Agents</h2>
+          </div>
+          <div class="updates-agents-toggle-right">
+            <span id="sourcesCountBadge" class="count-badge">All Stocks</span>
+            <span class="collapse-chevron" aria-hidden="true">
+              <i data-lucide="chevron-left" style="width:14px;height:14px"></i>
+            </span>
+          </div>
+        </button>
 
-      <!-- Live Category Stats Bar -->
-      <div id="newsStatsBar" class="news-stats-bar">
-        <div class="news-stat-col">
-          <span class="news-stat-title" id="statCategoryTitle">ALL INTEL</span>
-          <span class="news-stat-sub" id="statCategorySub">All market assets • Loading...</span>
-        </div>
-        <div class="news-stat-pills">
-          <span class="sentiment-pill bull" id="statBullPill">▲ -- Bull</span>
-          <span class="sentiment-pill bear" id="statBearPill">▼ -- Bear</span>
-          <span class="sentiment-pill sec" id="statSecPill">-- SEC</span>
-        </div>
-      </div>
+        <div id="updatesAgentsBody" class="updates-agents-body">
+        <!-- Box 1: sources; whats new; things to check -->
+        <div class="feed-card">
+          <div class="feed-top-row">
+            <div>
+              <h3 class="feed-title">sources; whats new; things to check</h3>
+              <div class="feed-sub">Multi-agent intelligence reports &amp; signals</div>
+            </div>
+          </div>
 
-      <div id="sourcesFeedContainer" class="sources-list">
-        <div class="empty-note">Loading market-wide intelligence across all stocks...</div>
+          <!-- News Category Tabs -->
+          <div class="source-tabs" role="tablist">
+            <button onclick="switchSourceTab('all')" id="srcTab-all" class="source-tab active" type="button">All <span class="tab-pill-count" id="newsBadge-all">--</span></button>
+            <button onclick="switchSourceTab('owned')" id="srcTab-owned" class="source-tab" type="button">Owned <span class="tab-pill-count" id="newsBadge-owned">--</span></button>
+            <button onclick="switchSourceTab('watchlisted')" id="srcTab-watchlisted" class="source-tab" type="button">Watchlisted <span class="tab-pill-count" id="newsBadge-watchlisted">--</span></button>
+            <button onclick="switchSourceTab('trending')" id="srcTab-trending" class="source-tab" type="button">Trending <span class="tab-pill-count" id="newsBadge-trending">--</span></button>
+          </div>
+
+          <!-- Live Category Stats Bar -->
+          <div id="newsStatsBar" class="news-stats-bar">
+            <div class="news-stat-col">
+              <span class="news-stat-title" id="statCategoryTitle">ALL INTEL</span>
+              <span class="news-stat-sub" id="statCategorySub">All market assets • Loading...</span>
+            </div>
+            <div class="news-stat-pills">
+              <span class="sentiment-pill bull" id="statBullPill">▲ -- Bull</span>
+              <span class="sentiment-pill bear" id="statBearPill">▼ -- Bear</span>
+              <span class="sentiment-pill sec" id="statSecPill">-- SEC</span>
+            </div>
+          </div>
+
+          <div id="sourcesFeedContainer" class="sources-list">
+            <div class="empty-note">Loading market-wide intelligence across all stocks...</div>
+          </div>
+        </div>
+
+        <!-- Box 2: The 3 Agents -->
+        <div class="agents-card">
+          <div class="agents-header">
+            <span class="agents-label">
+              <i data-lucide="bot" style="width:14px;height:14px;color:var(--accent)"></i>
+              agent intelligence modules
+            </span>
+            <span class="agents-hint">Click for report &amp; chat</span>
+          </div>
+
+          <button onclick="openAgentModal('finance')" class="agent-btn" type="button">
+            <div class="agent-btn-left">
+              <div class="agent-avatar finance">
+                <i data-lucide="shield-check" style="width:17px;height:17px"></i>
+              </div>
+              <div>
+                <div class="agent-title-row">
+                  <span class="agent-name">finance agent</span>
+                  <span class="agent-role-chip">Risk &amp; Valuation</span>
+                </div>
+                <div class="agent-desc">Devil's advocate challenge, portfolio limits, sizing</div>
+              </div>
+            </div>
+            <span class="agent-arrow">→</span>
+          </button>
+
+          <button onclick="openAgentModal('tech')" class="agent-btn" type="button">
+            <div class="agent-btn-left">
+              <div class="agent-avatar tech">
+                <i data-lucide="line-chart" style="width:17px;height:17px"></i>
+              </div>
+              <div>
+                <div class="agent-title-row">
+                  <span class="agent-name">tech agent</span>
+                  <span class="agent-role-chip neutral">Quants &amp; TA</span>
+                </div>
+                <div class="agent-desc">Indicators (RSI/MACD), Order Blocks, Regimes &amp; Backtests</div>
+              </div>
+            </div>
+            <span class="agent-arrow">→</span>
+          </button>
+
+          <button onclick="openAgentModal('news')" class="agent-btn" type="button">
+            <div class="agent-btn-left">
+              <div class="agent-avatar news">
+                <i data-lucide="newspaper" style="width:17px;height:17px"></i>
+              </div>
+              <div>
+                <div class="agent-title-row">
+                  <span class="agent-name">news agent</span>
+                  <span class="agent-role-chip alert">Filings &amp; Intel</span>
+                </div>
+                <div class="agent-desc">SEC EDGAR 10-K/Q, /A amendments, news vs social</div>
+              </div>
+            </div>
+            <span class="agent-arrow">→</span>
+          </button>
+        </div>
+        </div>
       </div>
     </section>
-
-    <!-- Box 2: The 3 Agents -->
-    <section class="card agents-card">
-      <div class="agents-header">
-        <span class="agents-label">
-          <i data-lucide="bot" style="width:14px;height:14px;color:var(--accent)"></i>
-          agent intelligence modules
-        </span>
-        <span class="agents-hint">Click for report &amp; chat</span>
-      </div>
-
-      <button onclick="openAgentModal('finance')" class="agent-btn" type="button">
-        <div class="agent-btn-left">
-          <div class="agent-avatar finance">
-            <i data-lucide="shield-check" style="width:17px;height:17px"></i>
-          </div>
-          <div>
-            <div class="agent-title-row">
-              <span class="agent-name">finance agent</span>
-              <span class="agent-role-chip">Risk &amp; Valuation</span>
-            </div>
-            <div class="agent-desc">Devil's advocate challenge, portfolio limits, sizing</div>
-          </div>
-        </div>
-        <span class="agent-arrow">→</span>
-      </button>
-
-      <button onclick="openAgentModal('tech')" class="agent-btn" type="button">
-        <div class="agent-btn-left">
-          <div class="agent-avatar tech">
-            <i data-lucide="line-chart" style="width:17px;height:17px"></i>
-          </div>
-          <div>
-            <div class="agent-title-row">
-              <span class="agent-name">tech agent</span>
-              <span class="agent-role-chip neutral">Quants &amp; TA</span>
-            </div>
-            <div class="agent-desc">Indicators (RSI/MACD), Order Blocks, Regimes &amp; Backtests</div>
-          </div>
-        </div>
-        <span class="agent-arrow">→</span>
-      </button>
-
-      <button onclick="openAgentModal('news')" class="agent-btn" type="button">
-        <div class="agent-btn-left">
-          <div class="agent-avatar news">
-            <i data-lucide="newspaper" style="width:17px;height:17px"></i>
-          </div>
-          <div>
-            <div class="agent-title-row">
-              <span class="agent-name">news agent</span>
-              <span class="agent-role-chip alert">Filings &amp; Intel</span>
-            </div>
-            <div class="agent-desc">SEC EDGAR 10-K/Q, /A amendments, news vs social</div>
-          </div>
-        </div>
-        <span class="agent-arrow">→</span>
-      </button>
-    </section>
-
   </aside>
 
   <!-- RIGHT COLUMN: CHART & HIGHLIGHT OF THE DAY -->
@@ -1784,6 +2100,13 @@ body {
               <option value="1h">1h</option>
               <option value="1d">1d</option>
             </select>
+            <div class="chart-type-seg" role="group" aria-label="Chart style">
+              <button onclick="setChartType('line')" data-chart-type="line" class="chart-type-btn active" type="button">Line</button>
+              <button onclick="setChartType('area')" data-chart-type="area" class="chart-type-btn" type="button">Area</button>
+              <button onclick="setChartType('candlestick')" data-chart-type="candlestick" class="chart-type-btn" type="button">Candlestick</button>
+              <button onclick="setChartType('ohlc')" data-chart-type="ohlc" class="chart-type-btn" type="button">Bar OHLC</button>
+              <button onclick="setChartType('heikin_ashi')" data-chart-type="heikin_ashi" class="chart-type-btn" type="button">Heikin-Ashi</button>
+            </div>
           </div>
           <p id="activeStockName" class="stock-name-sub">Infosys Limited — Indian ADR Issuer (CIK 0001067491)</p>
         </div>
@@ -2153,10 +2476,12 @@ body {
 <script>
 let currentSymbol = "INFY";
 let currentTimeframe = "15m";
+let currentChartType = "line";
 let activeAgentType = "finance";
 let currentFilter = "watchlist";
 let currentSourceFilter = "all";
 let marketChart = null;
+let lastCandles = [];
 let lastDashboardData = null;
 let allMarketSources = [];
 
@@ -2183,7 +2508,8 @@ function getThemeColors() {
     const isLight = document.documentElement.getAttribute("data-theme") === "light";
     return {
         accent: isLight ? "#00ba67" : "#00ed83",
-        accentFillTop: isLight ? "rgba(0, 186, 103, 0.25)" : "rgba(0, 237, 131, 0.28)",
+        red: isLight ? "#e01e33" : "#ff263d",
+        accentFillTop: isLight ? "rgba(0, 186, 103, 0.28)" : "rgba(0, 237, 131, 0.30)",
         accentFillBottom: isLight ? "rgba(0, 186, 103, 0.0)" : "rgba(0, 237, 131, 0.0)",
         grid: isLight ? "rgba(0, 0, 0, 0.06)" : "rgba(255, 255, 255, 0.06)",
         tick: isLight ? "#55665d" : "#8b9a93",
@@ -2209,23 +2535,46 @@ function applyTheme(theme) {
     try { localStorage.setItem("mm_theme", next); } catch (e) {}
 
     if (marketChart) {
-        const c = getThemeColors();
-        marketChart.data.datasets[0].borderColor = c.accent;
-        marketChart.options.scales.x.grid.color = c.grid;
-        marketChart.options.scales.y.grid.color = c.grid;
-        marketChart.options.scales.x.ticks.color = c.tick;
-        marketChart.options.scales.y.ticks.color = c.tick;
-        marketChart.options.plugins.tooltip.backgroundColor = c.tooltipBg;
-        marketChart.options.plugins.tooltip.borderColor = c.tooltipBorder;
-        marketChart.options.plugins.tooltip.titleColor = c.tooltipTitle;
-        marketChart.options.plugins.tooltip.bodyColor = c.tooltipBody;
-        marketChart.update();
+        if (lastCandles && lastCandles.length) {
+            renderMarketChart(lastCandles);
+        } else {
+            const c = getThemeColors();
+            marketChart.options.scales.x.grid.color = c.grid;
+            marketChart.options.scales.y.grid.color = c.grid;
+            marketChart.options.scales.x.ticks.color = c.tick;
+            marketChart.options.scales.y.ticks.color = c.tick;
+            marketChart.options.plugins.tooltip.backgroundColor = c.tooltipBg;
+            marketChart.options.plugins.tooltip.borderColor = c.tooltipBorder;
+            marketChart.options.plugins.tooltip.titleColor = c.tooltipTitle;
+            marketChart.options.plugins.tooltip.bodyColor = c.tooltipBody;
+            marketChart.update();
+        }
+    }
+}
+
+function toggleUpdatesAgentsPanel(forceCollapsed) {
+    const panel = document.getElementById("updatesAgentsPanel");
+    const btn = document.getElementById("updatesAgentsToggleBtn");
+    const container = document.querySelector(".dashboard-container");
+    if (!panel || !btn) return;
+    const nextCollapsed = typeof forceCollapsed === "boolean"
+        ? forceCollapsed
+        : !panel.classList.contains("is-collapsed");
+    panel.classList.toggle("is-collapsed", nextCollapsed);
+    if (container) container.classList.toggle("sidebar-collapsed", nextCollapsed);
+    btn.setAttribute("aria-expanded", String(!nextCollapsed));
+    try { localStorage.setItem("mm_updates_agents_collapsed", nextCollapsed ? "1" : "0"); } catch (e) {}
+    if (marketChart) {
+        setTimeout(() => marketChart.resize(), 230);
     }
 }
 
 document.addEventListener("DOMContentLoaded", () => {
     const savedTheme = (() => { try { return localStorage.getItem("mm_theme"); } catch (e) { return null; } })() || "dark";
     applyTheme(savedTheme);
+
+    const savedCollapsed = (() => { try { return localStorage.getItem("mm_updates_agents_collapsed"); } catch (e) { return null; } })();
+    if (savedCollapsed === "1") toggleUpdatesAgentsPanel(true);
 
     const themeToggle = document.getElementById("themeToggle");
     if (themeToggle) {
@@ -3095,6 +3444,8 @@ async function loadMarketWideIntelligence() {
 
         const badgeEl = document.getElementById("sourcesCountBadge");
         if (badgeEl) badgeEl.innerText = `${allMarketSources.length} Updates`;
+        const railCountEl = document.getElementById("railUpdatesCount");
+        if (railCountEl) railCountEl.innerText = `${allMarketSources.length}`;
 
         renderSourcesFeed();
         updateCategoryStatsBar();
@@ -3215,39 +3566,202 @@ async function loadMarketWideHighlights() {
 }
 
 // =================================================================
-// CHART INITIALIZATION & UPDATES
+// CHART INITIALIZATION & MULTI-MODE RENDERING
+// (Line, Area, Candlestick, Bar OHLC, Heikin-Ashi)
 // =================================================================
+const ohlcCustomPlugin = {
+    id: 'ohlcCustomPlugin',
+    afterDatasetsDraw(chart) {
+        const mode = chart.$ohlcMode;
+        const bars = chart.$ohlcBars;
+        if (!mode || !bars || !bars.length) return;
+        if (mode !== 'candlestick' && mode !== 'ohlc' && mode !== 'heikin_ashi') return;
+
+        const { ctx, scales: { x, y } } = chart;
+        const meta = chart.getDatasetMeta(0);
+        if (!meta || !meta.data || !meta.data.length) return;
+
+        const c = getThemeColors();
+        const count = bars.length;
+        const chartWidth = (chart.chartArea ? chart.chartArea.right - chart.chartArea.left : 600);
+        const step = chartWidth / Math.max(count, 1);
+        const bodyWidth = Math.max(3, Math.min(14, step * 0.58));
+        const tickHalf = Math.max(2.5, Math.min(7, step * 0.34));
+
+        ctx.save();
+        for (let i = 0; i < bars.length; i++) {
+            const b = bars[i];
+            const el = meta.data[i];
+            if (!el) continue;
+
+            const px = el.x;
+            const yHigh = y.getPixelForValue(b.high);
+            const yLow = y.getPixelForValue(b.low);
+            const yOpen = y.getPixelForValue(b.open);
+            const yClose = y.getPixelForValue(b.close);
+            const isBull = b.close >= b.open;
+            const color = isBull ? c.accent : c.red;
+
+            ctx.strokeStyle = color;
+            ctx.fillStyle = color;
+
+            if (mode === 'ohlc') {
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                // High-Low vertical stem
+                ctx.moveTo(px, yHigh);
+                ctx.lineTo(px, yLow);
+                // Open left horizontal tick
+                ctx.moveTo(px - tickHalf, yOpen);
+                ctx.lineTo(px, yOpen);
+                // Close right horizontal tick
+                ctx.moveTo(px, yClose);
+                ctx.lineTo(px + tickHalf, yClose);
+                ctx.stroke();
+            } else {
+                // Candlestick or Heikin-Ashi
+                ctx.lineWidth = 1.4;
+                ctx.beginPath();
+                ctx.moveTo(px, yHigh);
+                ctx.lineTo(px, yLow);
+                ctx.stroke();
+
+                const top = Math.min(yOpen, yClose);
+                const height = Math.max(2, Math.abs(yClose - yOpen));
+                ctx.fillRect(px - bodyWidth / 2, top, bodyWidth, height);
+            }
+        }
+        ctx.restore();
+    }
+};
+
+function computeHeikinAshi(candles) {
+    const ha = [];
+    for (let i = 0; i < candles.length; i++) {
+        const raw = candles[i];
+        const o = Number(raw.open ?? raw.close ?? raw.last_price ?? 0);
+        const h = Number(raw.high ?? Math.max(o, raw.close ?? o));
+        const l = Number(raw.low ?? Math.min(o, raw.close ?? o));
+        const c = Number(raw.close ?? raw.last_price ?? o);
+
+        const haClose = (o + h + l + c) / 4;
+        const haOpen = i === 0 ? (o + c) / 2 : (ha[i - 1].open + ha[i - 1].close) / 2;
+        const haHigh = Math.max(h, haOpen, haClose);
+        const haLow = Math.min(l, haOpen, haClose);
+
+        ha.push({
+            timestamp: raw.timestamp,
+            open: haOpen,
+            high: haHigh,
+            low: haLow,
+            close: haClose,
+            volume: raw.volume || 0
+        });
+    }
+    return ha;
+}
+
+function normalizeOhlcBars(candles) {
+    return candles.map(raw => {
+        const c = Number(raw.close ?? raw.last_price ?? 0);
+        const o = Number(raw.open ?? c);
+        const h = Number(raw.high ?? Math.max(o, c));
+        const l = Number(raw.low ?? Math.min(o, c));
+        return {
+            timestamp: raw.timestamp,
+            open: o,
+            high: Math.max(h, o, c),
+            low: Math.min(l, o, c),
+            close: c,
+            volume: raw.volume || 0
+        };
+    });
+}
+
+function setChartType(type) {
+    currentChartType = type;
+    document.querySelectorAll(".chart-type-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.getAttribute("data-chart-type") === type);
+    });
+    if (lastCandles && lastCandles.length) {
+        renderMarketChart(lastCandles);
+    }
+}
+
 function initChart() {
-    const ctx = document.getElementById('marketChartCanvas').getContext('2d');
+    renderMarketChart([]);
+}
+
+function updateChartWithCandles(candles) {
+    if (!candles || !candles.length) return;
+    lastCandles = candles;
+    renderMarketChart(candles);
+}
+
+function renderMarketChart(candles) {
+    const canvas = document.getElementById('marketChartCanvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
     const c = getThemeColors();
+
+    const labels = (candles || []).map(bar => {
+        const d = new Date(bar.timestamp || Date.now());
+        return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    });
+
+    const isLineLike = currentChartType === 'line' || currentChartType === 'area';
+    const bars = currentChartType === 'heikin_ashi'
+        ? computeHeikinAshi(candles || [])
+        : normalizeOhlcBars(candles || []);
+
+    const chartJsType = isLineLike ? 'line' : 'bar';
+
+    const dataset = isLineLike
+        ? {
+            label: 'Price',
+            data: bars.map(b => b.close),
+            borderColor: c.accent,
+            borderWidth: 2.4,
+            backgroundColor: (context) => {
+                if (currentChartType !== 'area') return 'transparent';
+                const chart = context.chart;
+                const { ctx: chartCtx, chartArea } = chart;
+                if (!chartArea) return null;
+                const colors = getThemeColors();
+                const gradient = chartCtx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+                gradient.addColorStop(0, colors.accentFillTop);
+                gradient.addColorStop(1, colors.accentFillBottom);
+                return gradient;
+            },
+            fill: currentChartType === 'area',
+            tension: 0.18,
+            pointRadius: 0,
+            pointHoverRadius: 5,
+        }
+        : {
+            label: currentChartType === 'heikin_ashi' ? 'Heikin-Ashi' : 'OHLC',
+            // Invisible [low, high] range bars so Chart.js auto-scales Y-axis & handles hover cleanly
+            data: bars.map(b => [b.low, b.high]),
+            backgroundColor: 'rgba(0,0,0,0)',
+            borderColor: 'rgba(0,0,0,0)',
+            borderWidth: 0,
+            hoverBackgroundColor: 'rgba(0,0,0,0)',
+            barPercentage: 0.85,
+            categoryPercentage: 0.9,
+        };
+
+    if (marketChart) {
+        marketChart.destroy();
+    }
+
     marketChart = new Chart(ctx, {
-        type: 'line',
-        data: {
-            labels: [],
-            datasets: [{
-                label: 'Price',
-                data: [],
-                borderColor: c.accent,
-                borderWidth: 2.4,
-                backgroundColor: (context) => {
-                    const chart = context.chart;
-                    const { ctx: chartCtx, chartArea } = chart;
-                    if (!chartArea) return null;
-                    const colors = getThemeColors();
-                    const gradient = chartCtx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
-                    gradient.addColorStop(0, colors.accentFillTop);
-                    gradient.addColorStop(1, colors.accentFillBottom);
-                    return gradient;
-                },
-                fill: true,
-                tension: 0.18,
-                pointRadius: 0,
-                pointHoverRadius: 5,
-            }]
-        },
+        type: chartJsType,
+        data: { labels, datasets: [dataset] },
+        plugins: [ohlcCustomPlugin],
         options: {
             responsive: true,
             maintainAspectRatio: false,
+            animation: { duration: 220 },
             interaction: { intersect: false, mode: 'index' },
             plugins: {
                 legend: { display: false },
@@ -3258,7 +3772,28 @@ function initChart() {
                     borderColor: c.tooltipBorder,
                     borderWidth: 1,
                     padding: 10,
-                    bodyFont: { family: 'JetBrains Mono' }
+                    bodyFont: { family: 'JetBrains Mono', size: 11 },
+                    callbacks: {
+                        label(context) {
+                            const b = bars[context.dataIndex];
+                            if (!b) return `Price: ${context.parsed.y}`;
+                            const prefix = currentChartType === 'heikin_ashi' ? 'HA ' : '';
+                            if (isLineLike) {
+                                return [
+                                    `Close: ${b.close.toFixed(2)}`,
+                                    `O: ${b.open.toFixed(2)}  H: ${b.high.toFixed(2)}  L: ${b.low.toFixed(2)}`,
+                                    ...(b.volume ? [`Vol: ${Number(b.volume).toLocaleString()}`] : [])
+                                ];
+                            }
+                            return [
+                                `${prefix}Open:  ${b.open.toFixed(2)}`,
+                                `${prefix}High:  ${b.high.toFixed(2)}`,
+                                `${prefix}Low:   ${b.low.toFixed(2)}`,
+                                `${prefix}Close: ${b.close.toFixed(2)}`,
+                                ...(b.volume ? [`Volume: ${Number(b.volume).toLocaleString()}`] : [])
+                            ];
+                        }
+                    }
                 }
             },
             scales: {
@@ -3268,25 +3803,17 @@ function initChart() {
                 },
                 y: {
                     position: 'right',
+                    beginAtZero: false,
                     grid: { color: c.grid },
                     ticks: { color: c.tick, font: { family: 'JetBrains Mono', size: 10 } }
                 }
             }
         }
     });
-}
 
-function updateChartWithCandles(candles) {
-    if (!marketChart || !candles || !candles.length) return;
-    const labels = candles.map(c => {
-        const d = new Date(c.timestamp || Date.now());
-        return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    });
-    const prices = candles.map(c => c.close || c.last_price || 0);
-
-    marketChart.data.labels = labels;
-    marketChart.data.datasets[0].data = prices;
-    marketChart.update();
+    marketChart.$ohlcMode = currentChartType;
+    marketChart.$ohlcBars = bars;
+    marketChart.update('none');
 }
 
 // =================================================================
@@ -3605,6 +4132,19 @@ async function renderModalAgentReport(agentType) {
     }
 }
 
+function renderChatMarkdown(rawText) {
+    const html = marked.parse(rawText || "No response.");
+    const wrapper = document.createElement("div");
+    wrapper.innerHTML = html;
+    wrapper.querySelectorAll("table").forEach(tbl => {
+        const scrollWrap = document.createElement("div");
+        scrollWrap.className = "chat-table-wrap";
+        tbl.parentNode.insertBefore(scrollWrap, tbl);
+        scrollWrap.appendChild(tbl);
+    });
+    return wrapper.innerHTML;
+}
+
 async function sendAgentModalChat() {
     const input = document.getElementById("agentModalChatInput");
     const q = input.value.trim();
@@ -3636,7 +4176,7 @@ async function sendAgentModalChat() {
         });
         const data = await res.json();
         aiEl.className = "chat-bubble ai";
-        aiEl.innerHTML = marked.parse(data.answer || "No response.");
+        aiEl.innerHTML = renderChatMarkdown(data.answer);
     } catch (err) {
         aiEl.className = "chat-bubble ai text-red";
         aiEl.innerText = "Error: " + err.message;
@@ -3687,7 +4227,7 @@ async function sendGeneralChat() {
         });
         const data = await res.json();
         aiEl.className = "chat-bubble ai";
-        aiEl.innerHTML = marked.parse(data.answer || "No response.");
+        aiEl.innerHTML = renderChatMarkdown(data.answer);
     } catch (err) {
         aiEl.className = "chat-bubble ai text-red";
         aiEl.innerText = "Chat error: " + err.message;
