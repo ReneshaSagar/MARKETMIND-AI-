@@ -68,9 +68,20 @@ async def get_latest_news(category: Optional[str] = None, limit: int = Query(25,
 
 @router.get("/symbol/{symbol}", response_model=List[NewsArticleResponse])
 async def get_symbol_news(symbol: str, limit: int = Query(10, ge=1, le=30)):
-    """Fetch news matching a specific stock symbol."""
+    """Fetch news matching a specific stock symbol (gracefully falls back to RSS if Marketaux quota is hit)."""
+    articles = []
     news_prov = _get_active_news_provider()
-    articles = await news_prov.fetch_symbol_news(symbol, limit=limit)
+    try:
+        articles = await news_prov.fetch_symbol_news(symbol, limit=limit)
+    except Exception:
+        articles = []
+
+    if not articles:
+        try:
+            articles = await RSSFeedNewsProvider().fetch_symbol_news(symbol, limit=limit)
+        except Exception:
+            articles = []
+
     return [
         NewsArticleResponse(
             headline=a.headline,

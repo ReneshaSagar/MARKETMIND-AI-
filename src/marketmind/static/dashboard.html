@@ -1832,29 +1832,29 @@ body {
             <i data-lucide="sparkles" style="width:15px;height:15px;color:var(--accent)"></i>
             highlight of the day:
           </h2>
-          <span class="highlight-sub">Synthesized 3-Horizon Market Intelligence</span>
+          <span class="highlight-sub">Daily Market Pulse &amp; Stock Brief</span>
         </div>
 
         <div id="highlightBulletsContainer" class="highlight-bullets">
           <div class="hl-row">
             <span class="hl-dot green"></span>
             <div>
-              <strong>Current Market Situation:</strong>
-              <span id="hlCurrentSituation">Evaluating price structure and regime... Click "Run Pipeline" to generate daily synthesis.</span>
+              <strong>Market Pulse Today:</strong>
+              <span id="hlCurrentSituation">Scanning broader market headlines and sector mood...</span>
             </div>
           </div>
           <div class="hl-row">
             <span class="hl-dot white"></span>
             <div>
-              <strong>Forward Scenarios &amp; Future Horizon:</strong>
-              <span id="hlFutureScenarios">Monitoring breakout vs mean-reversion resistance bands.</span>
+              <strong>Stock Spotlight (<span id="hlSpotlightSymbol">INFY</span>):</strong>
+              <span id="hlFutureScenarios">Analyzing live price action, momentum, and industry drivers...</span>
             </div>
           </div>
           <div class="hl-row">
             <span class="hl-dot red"></span>
             <div>
-              <strong>Actionable Stance &amp; Invalidation Thresholds:</strong>
-              <span id="hlActionableStance">Strict stop-loss invalidation and risk-reward ratio enforced.</span>
+              <strong>What to Watch &amp; Practical Stance:</strong>
+              <span id="hlActionableStance">Calculating key support, breakout levels, and risk posture...</span>
             </div>
           </div>
         </div>
@@ -2712,17 +2712,17 @@ function getCategorySymbols(cat) {
     if (cat === "owned") {
         return (userHoldings && userHoldings.length)
             ? userHoldings.map(h => String(h.symbol).toUpperCase())
-            : ["SBIN", "INFY", "RELIANCE"];
+            : [];
     }
     if (cat === "watchlisted") {
         return (userWatchlist && userWatchlist.length)
             ? userWatchlist.map(s => String(s).toUpperCase())
-            : ["INFY", "RELIANCE", "TCS", "HDFCBANK", "AAPL", "MSFT", "NVDA", "TSLA"];
+            : [];
     }
     if (cat === "trending") {
         return (trendingStocks && trendingStocks.length)
             ? trendingStocks.map(t => String(t.symbol).toUpperCase())
-            : ["NVDA", "TSLA", "HDFCBANK", "TCS", "TATAMOTORS", "RELIANCE"];
+            : [];
     }
     return [];
 }
@@ -2823,11 +2823,16 @@ function updateCategoryStatsBar() {
         trending: "TRENDING MOMENTUM INTEL"
     };
 
-    const ownedSyms = (userHoldings && userHoldings.length) ? userHoldings.map(h => h.symbol).join(', ') : "SBIN, INFY, RELIANCE";
-    const watchSyms = (userWatchlist && userWatchlist.length) ? userWatchlist.slice(0, 4).join(', ') + "..." : "INFY, RELIANCE...";
+    const hasOwned = userHoldings && userHoldings.length > 0;
+    const ownedSyms = hasOwned ? userHoldings.map(h => h.symbol).join(', ') : "";
+    const watchSyms = (userWatchlist && userWatchlist.length)
+        ? (userWatchlist.length > 4 ? userWatchlist.slice(0, 4).join(', ') + "..." : userWatchlist.join(', '))
+        : "none";
     const subs = {
         all: `${total} live updates across tracked universe`,
-        owned: `${total} updates for owned assets (${ownedSyms})`,
+        owned: hasOwned
+            ? `${total} updates for owned assets (${ownedSyms})`
+            : `No bought stocks yet — record a purchase or sync Zerodha`,
         watchlisted: `${total} updates for tracked stocks (${watchSyms})`,
         trending: `${total} updates for high-momentum assets`
     };
@@ -2846,6 +2851,15 @@ function renderSourcesFeed() {
     const filtered = getItemsForCategory(currentSourceFilter);
 
     if (!filtered.length) {
+        if (currentSourceFilter === "owned" && (!userHoldings || !userHoldings.length)) {
+            container.innerHTML = `
+                <div class="empty-note" style="padding:18px 12px;text-align:center;">
+                    <p style="font-weight:600;margin-bottom:4px;color:var(--text-main);">No bought stocks yet</p>
+                    <p style="font-size:11px;color:var(--text-muted);margin-bottom:10px;">Record a stock purchase or connect Zerodha Kite to see news, filings, and macro alerts for your owned holdings.</p>
+                    <button onclick="openProfileModal('bought')" class="btn-approve" type="button" style="font-size:11px;padding:6px 12px;">+ Record Purchase / Sync Zerodha</button>
+                </div>`;
+            return;
+        }
         container.innerHTML = `
             <div class="empty-note" style="padding:18px 12px;text-align:center;">
                 <p style="font-weight:600;margin-bottom:4px;color:var(--text-main);">No updates in ${currentSourceFilter.toUpperCase()} category</p>
@@ -2911,29 +2925,14 @@ async function loadMarketWideIntelligence() {
             macroRes,
             newsRes,
             secRes,
-            symInfyRes,
-            symRelRes,
-            symNvdaRes,
-            symAaplRes,
-            symSbiRes,
-            socialInRes,
-            socialRelRes,
-            socialAaplRes,
-            socialNvdaRes
+            activeSymNewsRes
         ] = await Promise.all([
             fetch(`/api/v1/news/macro-impact?symbols=${encodeURIComponent(trackedSyms.join(','))}&limit=12`).catch(() => null),
             fetch('/api/v1/news/latest?limit=30').catch(() => null),
             fetch('/api/v1/filings/sec?limit=20').catch(() => null),
-            fetch('/api/v1/news/symbol/INFY?limit=5').catch(() => null),
-            fetch('/api/v1/news/symbol/RELIANCE?limit=5').catch(() => null),
-            fetch('/api/v1/news/symbol/NVDA?limit=5').catch(() => null),
-            fetch('/api/v1/news/symbol/AAPL?limit=5').catch(() => null),
-            fetch('/api/v1/news/symbol/SBIN?limit=5').catch(() => null),
-            fetch('/api/v1/social/signals/INFY?limit=3').catch(() => null),
-            fetch('/api/v1/social/signals/RELIANCE?limit=3').catch(() => null),
-            fetch('/api/v1/social/signals/AAPL?limit=3').catch(() => null),
-            fetch('/api/v1/social/signals/NVDA?limit=3').catch(() => null)
+            fetch(`/api/v1/news/symbol/${encodeURIComponent(currentSymbol || 'INFY')}?limit=5`).catch(() => null)
         ]);
+        const socialInRes = null, socialRelRes = null, socialAaplRes = null, socialNvdaRes = null;
 
         const rawSources = [];
 
@@ -2970,7 +2969,7 @@ async function loadMarketWideIntelligence() {
         }
 
         // 1. Process latest news
-        const newsResponses = [newsRes, symInfyRes, symRelRes, symNvdaRes, symAaplRes, symSbiRes];
+        const newsResponses = [newsRes, activeSymNewsRes];
         for (const nr of newsResponses) {
             if (nr && nr.ok) {
                 try {
@@ -3190,64 +3189,28 @@ async function syncZerodhaPortfolio() {
 }
 
 // =================================================================
-// 3. MARKET-WIDE HIGHLIGHT OF THE DAY
+// 3. MARKET-WIDE HIGHLIGHT OF THE DAY (Human-Readable Market + Stock Brief)
 // =================================================================
 async function loadMarketWideHighlights() {
+    const sym = currentSymbol || "INFY";
+    const symLabel = document.getElementById("hlSpotlightSymbol");
+    if (symLabel) symLabel.innerText = sym;
+
+    const currEl = document.getElementById("hlCurrentSituation");
+    const futEl = document.getElementById("hlFutureScenarios");
+    const actEl = document.getElementById("hlActionableStance");
+
     try {
-        let insights = (lastDashboardData && lastDashboardData.synthesized_insights) ? lastDashboardData.synthesized_insights : null;
-        if (!insights) {
-            const dashRes = await fetch(`/api/v1/dashboard?symbol=${currentSymbol}`).catch(() => null);
-            if (dashRes && dashRes.ok) {
-                const dash = await dashRes.json();
-                lastDashboardData = dash;
-                insights = dash.synthesized_insights;
-            }
-        }
-
-        if (insights && Array.isArray(insights) && insights.length >= 3) {
-            const h1 = insights.find(h => h.horizon === 'operating_current') || insights[0];
-            const h2 = insights.find(h => h.horizon === 'future') || insights[1];
-            const h3 = insights.find(h => h.horizon === 'operating_action_oriented') || insights[2];
-
-            const currEl = document.getElementById("hlCurrentSituation");
-            if (currEl) currEl.innerText = `${h1.title}: ${h1.summary}`;
-
-            // Enrich Future Scenarios with live Macro / Geopolitical / Industry Impact if relevant
-            const relevantMacro = (macroImpactItems || []).find(m => (m.impacted_symbols || []).includes(currentSymbol))
-                || (macroImpactItems && macroImpactItems[0]);
-
-            const futEl = document.getElementById("hlFutureScenarios");
-            if (futEl) {
-                futEl.innerText = relevantMacro
-                    ? `[${relevantMacro.macro_theme} → ${(relevantMacro.impacted_symbols || []).join(', ')}] ${relevantMacro.why_it_matters} ("${relevantMacro.headline.slice(0, 110)}")`
-                    : `${h2.title}: ${h2.summary}`;
-            }
-
-            const actEl = document.getElementById("hlActionableStance");
-            if (actEl) actEl.innerText = `${h3.title}: ${h3.summary}`;
-        } else {
-            const relevantMacro = (macroImpactItems || []).find(m => (m.impacted_symbols || []).includes(currentSymbol))
-                || (macroImpactItems && macroImpactItems[0]);
-            const memoRes = await fetch("/api/v1/memos?limit=1").catch(() => null);
-            if (memoRes && memoRes.ok) {
-                const memos = await memoRes.json();
-                if (memos && memos.length > 0) {
-                    const m = memos[0];
-                    const currEl = document.getElementById("hlCurrentSituation");
-                    if (currEl) currEl.innerText = `Decision Memo (${m.instrument}): Posture ${m.status}. ${m.changes_since_previous_memo ? m.changes_since_previous_memo.join(' ') : ''}`;
-                    const futEl = document.getElementById("hlFutureScenarios");
-                    if (futEl) {
-                        futEl.innerText = relevantMacro
-                            ? `[${relevantMacro.macro_theme} → ${(relevantMacro.impacted_symbols || []).join(', ')}] ${relevantMacro.why_it_matters}`
-                            : `Evaluated under ${m.timeframe} bar intervals with deterministic simulation and 7-point adversarial checks.`;
-                    }
-                    const actEl = document.getElementById("hlActionableStance");
-                    if (actEl) actEl.innerText = `Human approval status: ${m.human_approval_status}. Capital ceiling ₹10,00,000 max with 1% per-trade risk cap.`;
-                }
-            }
+        const res = await fetch(`/api/v1/dashboard/highlight?symbol=${encodeURIComponent(sym)}`).catch(() => null);
+        if (res && res.ok) {
+            const hl = await res.json();
+            if (currEl && hl.market_overview) currEl.innerText = hl.market_overview;
+            if (futEl && hl.stock_spotlight) futEl.innerText = hl.stock_spotlight;
+            if (actEl && hl.actionable_outlook) actEl.innerText = hl.actionable_outlook;
+            return;
         }
     } catch (err) {
-        console.error("Error loading market-wide highlights:", err);
+        console.error("Error loading highlight of the day:", err);
     }
 }
 
